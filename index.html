@@ -1,159 +1,159 @@
 <!doctype html>
 <html lang="hu">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#07080a" />
-    <meta name="description" content="Snoway Realms — havas Minecraft túlélő birodalom." />
-    <title>Snoway Realms</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Outfit:wght@400;500;600;700&display=swap" />
-    <style>
-      :root{color-scheme:dark;--bg:#07080a;--panel:#111419;--panel2:#1d2127;--line:#30353d;--text:#e8eef3;--muted:#9ba5b1;--sky:#9fd7ea;--green:#9de5c4;font-family:Outfit,system-ui,sans-serif;color:var(--text);background:var(--bg)}
-      *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 75% 0,#17232d 0,transparent 42%),var(--bg)}button,input{font:inherit}button{color:inherit;cursor:pointer}a{color:var(--sky)}.wrap{width:min(74rem,100% - 2rem);margin:auto}.top{position:sticky;top:0;z-index:5;background:#07080aee;border-bottom:1px solid var(--line);backdrop-filter:blur(16px);padding-top:env(safe-area-inset-top)}.bar{min-height:88px;display:grid;grid-template-columns:48px 1fr 48px;align-items:center;gap:1rem}.icon-button{width:44px;height:44px;display:grid;place-items:center;padding:8px;color:var(--text);background:transparent;border:0;border-radius:10px}.icon-button:hover{background:#ffffff10}.icon-button svg{width:25px;height:25px;display:block}.brand{text-align:center;font:600 clamp(1.7rem,5vw,3rem)/1 Fraunces,Georgia,serif;letter-spacing:-.03em}.brand small{display:block;color:var(--sky);font:500 .72rem/1.5 Outfit,sans-serif;letter-spacing:.3em;text-transform:uppercase}.drawer{position:fixed;z-index:8;inset:0 auto 0 0;width:min(19rem,86vw);padding:calc(1.4rem + env(safe-area-inset-top)) 1rem 1rem;background:#101318;border-right:1px solid var(--line);transform:translateX(-105%);transition:transform .22s ease;box-shadow:0 20px 70px #0009}.drawer.open{transform:translateX(0)}.scrim{position:fixed;z-index:7;inset:0;background:#0009;opacity:0;pointer-events:none;transition:opacity .22s}.scrim.open{opacity:1;pointer-events:auto}.drawer h2{color:var(--muted);font-size:.75rem;letter-spacing:.16em;text-transform:uppercase;margin:.2rem .7rem 1rem}.drawer button{width:100%;padding:.85rem 1rem;text-align:left;background:transparent;border:0;border-radius:10px}.drawer button:hover{background:#ffffff12}.login-panel{display:none;position:absolute;right:max(1rem,calc((100vw - 74rem)/2));top:calc(100% + .5rem);z-index:9;width:min(22rem,calc(100vw - 2rem));padding:1.2rem;background:#111419;border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 48px #0009}.login-panel.open{display:block}.login-panel h2{margin:0 0 1rem;font-size:1.1rem}.field{display:grid;gap:.35rem;margin:.75rem 0;color:var(--muted);font-size:.9rem}.field input{width:100%;padding:.75rem .85rem;color:var(--text);background:#090b0e;border:1px solid var(--line);border-radius:10px;outline:none}.field input:focus{border-color:var(--sky)}.primary{width:100%;margin-top:.45rem;padding:.75rem 1rem;border:0;border-radius:999px;background:linear-gradient(90deg,#8ee7f6,#c6f6df);color:#101418;font-weight:700}.error{min-height:1.2em;margin:.55rem 0 0;color:#ffaaaa;font-size:.88rem}.content{padding:1.3rem 0 3rem}.date-row{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.3rem 0 .7rem;margin-bottom:1rem;border-bottom:2px solid #e8eef3}.date{color:var(--muted);font-size:clamp(1rem,3vw,1.4rem)}.clock{font-variant-numeric:tabular-nums;font-size:clamp(1.5rem,4vw,2.4rem);font-weight:600}.card{margin:1rem 0;padding:clamp(1rem,3vw,1.6rem);background:linear-gradient(145deg,#161b21,#0c0e12);border:1px solid var(--line);border-radius:24px}.server-card{position:relative;padding-right:4rem}.server-title{font-size:clamp(1.25rem,3vw,1.8rem);margin:0 0 .35rem}.motd{margin:.25rem 0;color:#c5ced8;white-space:pre-wrap;overflow-wrap:anywhere}.server-meta{display:flex;flex-wrap:wrap;gap:.65rem 1rem;align-items:center;margin-top:.85rem;color:#c5ced8}.dot{width:12px;height:12px;border-radius:50%;background:#68717c}.dot.online{background:#7ec8ee;box-shadow:0 0 0 5px #7ec8ee22}.refresh{position:absolute;right:1rem;top:1rem;width:44px;height:44px}.ip{width:100%;margin-top:1rem;padding:1rem;text-align:left;background:var(--panel2);border:0;border-radius:18px}.ip small{display:block;color:var(--muted);letter-spacing:.15em;text-transform:uppercase}.ip strong{display:block;margin-top:.25rem;font-size:clamp(1.2rem,4vw,1.7rem)}.section-title{margin:0 0 .7rem;color:var(--muted);font-size:.78rem;letter-spacing:.18em;text-transform:uppercase}.copy{margin:0;color:#c5ced8;font-size:clamp(1rem,2.6vw,1.25rem);line-height:1.7}.profile{display:none}.profile.open{display:block}.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin-top:1rem}.stat{padding:.75rem;background:#ffffff08;border-radius:10px}.stat span{display:block;color:var(--muted);font-size:.8rem}.stat strong{display:block;margin-top:.2rem}.footer{padding:1rem 0 2rem;color:var(--muted);text-align:center;font-size:.85rem}.status-message{color:var(--muted);min-height:1.3em;font-size:.88rem}@media(min-width:760px){.content{padding-top:2rem}.grid{display:grid;grid-template-columns:1.3fr .7fr;gap:1rem;align-items:start}.grid .server-card{grid-column:1/-1}.profile{display:block}.mobile-login{display:none}}
-    </style>
-  </head>
-  <body>
-    <div class="scrim" id="scrim" hidden></div>
-    <nav class="drawer" id="drawer" aria-label="Főmenü" aria-hidden="true">
-      <h2>Menü</h2>
-      <button type="button" data-scroll="server">Szerver állapota</button>
-      <button type="button" data-scroll="realm">A birodalom</button>
-      <button type="button" data-scroll="founder">Alapító</button>
-    </nav>
-    <header class="top">
-      <div class="wrap bar">
-        <button class="icon-button" id="menuButton" type="button" aria-label="Menü megnyitása" aria-expanded="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-        </button>
-        <div class="brand">Snoway Realms<small>Survival · AuraSkills · Magyar közösség</small></div>
-        <button class="icon-button mobile-login" id="loginButton" type="button" aria-label="Belépés" aria-expanded="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
-        </button>
-      </div>
-      <form class="login-panel" id="loginForm" autocomplete="on">
-        <h2>Játékos belépés</h2>
-        <label class="field">Játékosnév<input name="username" autocomplete="username" maxlength="16" required /></label>
-        <label class="field">Jelszó<input name="password" type="password" autocomplete="current-password" required /></label>
-        <button class="primary" type="submit">Belépés</button>
-        <p class="error" id="loginMessage" role="status" aria-live="polite"></p>
-      </form>
-    </header>
-
-    <main class="wrap content">
-      <div class="date-row"><time class="date" id="date"></time><time class="clock" id="clock"></time></div>
-      <div class="grid">
-        <section class="card server-card" id="server" aria-live="polite">
-          <button class="icon-button refresh" id="refreshButton" type="button" aria-label="Szerverállapot frissítése">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg>
-          </button>
-          <h1 class="server-title">Snoway Realms</h1>
-          <div id="motd"><p class="motd">A szerver állapotának lekérése…</p></div>
-          <div class="server-meta"><span class="dot" id="onlineDot"></span><span id="playerCount">Kapcsolódás…</span><span id="version"></span><span id="software"></span></div>
-          <button class="ip" id="copyIp" type="button"><small id="copyLabel">Kattints a másoláshoz</small><strong>play.snoway.hu</strong><span id="copyStatus" class="status-message"></span></button>
-        </section>
-        <section class="card" id="realm"><h2 class="section-title">A birodalom</h2><p class="copy">Egy térkép, ami nem nullázódik. A hó alatt is számít, meddig jutottál.</p></section>
-        <section class="card" id="founder"><h2 class="section-title">Alapító</h2><p class="copy">Nixios. Levél: <a href="mailto:hello@snoway.hu">hello@snoway.hu</a></p></section>
-        <section class="card profile" id="profile"><h2 class="section-title">Játékos profil</h2><p class="copy" id="profileName"></p><div class="stats" id="stats"></div><button class="icon-button" id="logoutButton" type="button" aria-label="Kilépés">Kilépés</button></section>
-      </div>
-      <footer class="footer">Snoway Realms · play.snoway.hu</footer>
-    </main>
-
-    <script>
-      (() => {
-        const $ = (selector) => document.querySelector(selector);
-        const drawer = $("#drawer"), scrim = $("#scrim"), menuButton = $("#menuButton");
-        const loginPanel = $("#loginForm"), loginButton = $("#loginButton");
-        const safeText = (value) => String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim();
-        const decodeMOTD = (value) => {
-          let text = safeText(value);
-          for (let i = 0; i < 3; i++) {
-            const textarea = document.createElement("textarea");
-            textarea.innerHTML = text;
-            if (textarea.value === text) break;
-            text = textarea.value;
-          }
-          return text.replace(/§[0-9a-fk-or]/gi, "").replace(/&[0-9a-fk-or]/gi, "").trim();
-        };
-        function setMenu(open) {
-          drawer.classList.toggle("open", open);
-          scrim.classList.toggle("open", open);
-          scrim.hidden = !open;
-          drawer.setAttribute("aria-hidden", String(!open));
-          menuButton.setAttribute("aria-expanded", String(open));
-          menuButton.setAttribute("aria-label", open ? "Menü bezárása" : "Menü megnyitása");
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07080a">
+  <meta name="description" content="Snoway Realms Minecraft szerver">
+  <title>Snoway Realms</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{color-scheme:dark;--bg:#07080a;--panel:#111419;--panel2:#1d2127;--line:#30353d;--text:#e8eef3;--muted:#9ba5b1;--sky:#9fd7ea;font-family:Outfit,system-ui,sans-serif;color:var(--text);background:var(--bg)}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 75% 0,#17232d 0,transparent 42%),var(--bg)}button,input{font:inherit}button{color:inherit;cursor:pointer}a{color:var(--sky)}[hidden]{display:none!important}.wrap{width:min(74rem,100% - 2rem);margin:auto}
+    .top{position:sticky;top:0;z-index:5;background:#07080aee;border-bottom:1px solid var(--line);backdrop-filter:blur(16px);padding-top:env(safe-area-inset-top)}.bar{min-height:78px;display:grid;grid-template-columns:48px 1fr 48px;align-items:center;gap:1rem}.icon-button{width:44px;height:44px;display:grid;place-items:center;padding:8px;color:var(--text);background:transparent;border:0;border-radius:10px;touch-action:manipulation}.icon-button:hover,.icon-button:focus-visible{background:#ffffff10}.icon-button svg{width:25px;height:25px;display:block}.brand{text-align:center;font:600 clamp(1.7rem,5vw,3rem)/1 Fraunces,Georgia,serif;letter-spacing:-.03em}.mobile-login{justify-self:end}
+    .drawer{position:fixed;z-index:8;inset:0 auto 0 0;width:min(19rem,86vw);padding:calc(1.4rem + env(safe-area-inset-top)) 1rem 1rem;background:#101318;border-right:1px solid var(--line);transform:translateX(-105%);visibility:hidden;transition:transform .22s ease,visibility .22s;box-shadow:0 20px 70px #0009}.drawer.open{transform:translateX(0);visibility:visible}.drawer h2{color:var(--muted);font-size:.75rem;letter-spacing:.16em;text-transform:uppercase;margin:.2rem .7rem 1rem}.drawer button{width:100%;padding:.85rem 1rem;text-align:left;background:transparent;border:0;border-radius:10px}.drawer button:hover{background:#ffffff12}.scrim{position:fixed;z-index:7;inset:0;background:#0009;opacity:0;pointer-events:none;transition:opacity .22s}.scrim.open{opacity:1;pointer-events:auto}
+    .login-panel{display:none;position:absolute;right:max(1rem,calc((100vw - 74rem)/2));top:calc(100% + .5rem);z-index:9;width:min(22rem,calc(100vw - 2rem));padding:1.2rem;background:#111419;border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 48px #0009}.login-panel.open{display:block}.login-panel h2{margin:0 0 1rem;font-size:1.1rem}.field{display:grid;gap:.35rem;margin:.75rem 0;color:var(--muted);font-size:.9rem}.field input{width:100%;padding:.75rem .85rem;color:var(--text);background:#090b0e;border:1px solid var(--line);border-radius:10px;outline:none}.field input:focus{border-color:var(--sky)}.primary{width:100%;margin-top:.45rem;padding:.75rem 1rem;border:0;border-radius:999px;background:linear-gradient(90deg,#8ee7f6,#c6f6df);color:#101418;font-weight:700}.primary:disabled{opacity:.6;cursor:wait}.error{min-height:1.2em;margin:.55rem 0 0;color:#ffaaaa;font-size:.88rem}
+    .content{padding:1.3rem 0 3rem}.date-row{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.3rem 0 .7rem;margin-bottom:1rem;border-bottom:2px solid #e8eef3}.date{color:var(--muted);font-size:clamp(1rem,3vw,1.4rem)}.clock{font-variant-numeric:tabular-nums;font-size:clamp(1.5rem,4vw,2.4rem);font-weight:600}.grid{display:grid;gap:1rem}.card{margin:0;padding:clamp(1rem,3vw,1.6rem);background:linear-gradient(145deg,#161b21,#0c0e12);border:1px solid var(--line);border-radius:24px}.server-card{position:relative;padding-right:4rem}.server-title{font-size:clamp(1.25rem,3vw,1.8rem);margin:0 0 .35rem}.motd{margin:.25rem 0;color:#c5ced8;white-space:pre-wrap;overflow-wrap:anywhere}.server-meta{display:flex;flex-wrap:wrap;gap:.65rem 1rem;align-items:center;margin-top:.85rem;color:#c5ced8}.dot{width:12px;height:12px;border-radius:50%;background:#68717c}.dot.online{background:#7ec8ee;box-shadow:0 0 0 5px #7ec8ee22}.refresh{position:absolute;right:1rem;top:1rem;width:44px;height:44px}.ip{width:100%;margin-top:1rem;padding:1rem;text-align:left;background:var(--panel2);border:0;border-radius:18px}.ip small{display:block;color:var(--muted);letter-spacing:.15em;text-transform:uppercase}.ip strong{display:block;margin-top:.25rem;font-size:clamp(1.2rem,4vw,1.7rem)}.section-title{margin:0 0 .7rem;color:var(--muted);font-size:.78rem;letter-spacing:.18em;text-transform:uppercase}.copy{margin:0;color:#c5ced8;font-size:clamp(1rem,2.6vw,1.25rem);line-height:1.7}.profile{display:none}.profile.open{display:block}.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin-top:1rem}.stat{padding:.75rem;background:#ffffff08;border-radius:10px}.stat span{display:block;color:var(--muted);font-size:.8rem}.stat strong{display:block;margin-top:.2rem}.footer{padding:1rem 0 2rem;color:var(--muted);text-align:center;font-size:.85rem}.status-message{color:var(--muted);min-height:1.3em;font-size:.88rem}@media(min-width:760px){.content{padding-top:2rem}.grid{grid-template-columns:1.3fr .7fr;align-items:start}.server-card{grid-column:1/-1}.profile{display:block}}
+  </style>
+</head>
+<body>
+  <div class="scrim" id="scrim" hidden></div>
+  <nav class="drawer" id="drawer" aria-label="Főmenü" aria-hidden="true">
+    <h2>Menü</h2>
+    <button type="button" data-scroll="server">Szerver állapota</button>
+    <button type="button" data-scroll="realm">A birodalom</button>
+    <button type="button" data-scroll="founder">Alapító</button>
+  </nav>
+  <header class="top">
+    <div class="wrap bar">
+      <button class="icon-button" id="menuButton" type="button" aria-label="Menü megnyitása" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="brand">Snoway Realms</div>
+      <button class="icon-button mobile-login" id="loginButton" type="button" aria-label="Belépés" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+      </button>
+    </div>
+    <form class="login-panel" id="loginForm" autocomplete="on">
+      <h2>Játékos belépés</h2>
+      <label class="field">Játékosnév<input name="username" autocomplete="username" maxlength="16" required></label>
+      <label class="field">Jelszó<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">Belépés</button>
+      <p class="error" id="loginMessage" role="status" aria-live="polite"></p>
+    </form>
+  </header>
+  <main class="wrap content">
+    <div class="date-row"><time class="date" id="date"></time><time class="clock" id="clock"></time></div>
+    <div class="grid">
+      <section class="card server-card" id="server" aria-live="polite">
+        <button class="icon-button refresh" id="refreshButton" type="button" aria-label="Szerverállapot frissítése"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg></button>
+        <h1 class="server-title">Snoway Realms</h1>
+        <div id="motd"><p class="motd">A szerver állapotának lekérése…</p></div>
+        <div class="server-meta"><span class="dot" id="onlineDot"></span><span id="playerCount">Állapot lekérése…</span><span id="version"></span><span id="software"></span></div>
+        <button class="ip" id="copyIp" type="button"><small id="copyLabel">Kattints a másoláshoz</small><strong>play.snoway.hu</strong><span id="copyStatus" class="status-message"></span></button>
+      </section>
+      <section class="card" id="realm"><h2 class="section-title">A birodalom</h2><p class="copy">Egy térkép, ami nem nullázódik. A hó alatt is számít, meddig jutottál.</p></section>
+      <section class="card" id="founder"><h2 class="section-title">Alapító</h2><p class="copy">Nixios. Levél: <a href="mailto:hello@snoway.hu">hello@snoway.hu</a></p></section>
+      <section class="card profile" id="profile"><h2 class="section-title">Játékos profil</h2><p class="copy" id="profileName"></p><div class="stats" id="stats"></div><button class="primary" id="logoutButton" type="button">Kilépés</button></section>
+    </div>
+    <footer class="footer">Snoway Realms · play.snoway.hu</footer>
+  </main>
+  <script>
+    (() => {
+      "use strict";
+      const $ = (selector) => document.querySelector(selector);
+      const drawer = $("#drawer"), scrim = $("#scrim"), menuButton = $("#menuButton");
+      const loginPanel = $("#loginForm"), loginButton = $("#loginButton");
+      const PUBLIC_ADDRESS = "play.snoway.hu";
+      const setMenu = (open) => {
+        drawer.classList.toggle("open", open);
+        scrim.classList.toggle("open", open);
+        scrim.hidden = !open;
+        drawer.setAttribute("aria-hidden", String(!open));
+        menuButton.setAttribute("aria-expanded", String(open));
+        menuButton.setAttribute("aria-label", open ? "Menü bezárása" : "Menü megnyitása");
+      };
+      menuButton.addEventListener("click", () => setMenu(!drawer.classList.contains("open")));
+      scrim.addEventListener("click", () => setMenu(false));
+      drawer.querySelectorAll("[data-scroll]").forEach((button) => button.addEventListener("click", () => {
+        document.getElementById(button.dataset.scroll)?.scrollIntoView({ behavior: "smooth" });
+        setMenu(false);
+      }));
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") { setMenu(false); loginPanel.classList.remove("open"); loginButton.setAttribute("aria-expanded", "false"); }
+      });
+      loginButton.addEventListener("click", () => {
+        const open = !loginPanel.classList.contains("open");
+        loginPanel.classList.toggle("open", open);
+        loginButton.setAttribute("aria-expanded", String(open));
+      });
+      function updateClock() {
+        const now = new Date();
+        $("#clock").textContent = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
+        $("#date").textContent = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", year: "numeric", month: "long", day: "numeric", weekday: "long" }).format(now);
+      }
+      updateClock(); window.setInterval(updateClock, 1000);
+      function decodeMotd(value) {
+        const box = document.createElement("textarea");
+        let text = String(value ?? "");
+        for (let i = 0; i < 3; i++) { box.innerHTML = text; if (box.value === text) break; text = box.value; }
+        return text.replace(/§[0-9a-fk-or]/gi, "").replace(/&[0-9a-fk-or]/gi, "").replace(/\s+/g, " ").trim();
+      }
+      async function refreshServer() {
+        $("#playerCount").textContent = "Szerverállapot lekérése…";
+        try {
+          const response = await fetch("/api/server-status", { cache: "no-store" });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "A szerver állapota nem érhető el.");
+          $("#onlineDot").classList.toggle("online", Boolean(data.online));
+          $("#playerCount").textContent = data.online ? `${Number(data.players?.online || 0)} / ${Number(data.players?.max || 0)} játékos` : "A Minecraft szerver offline";
+          $("#version").textContent = data.version || "";
+          $("#software").textContent = data.software || "";
+          const motd = (data.motd?.clean || []).map(decodeMotd).filter(Boolean);
+          $("#motd").replaceChildren(...(motd.length ? motd : ["A havas birodalom"]).map((line) => {
+            const p = document.createElement("p"); p.className = "motd"; p.textContent = line; return p;
+          }));
+        } catch (error) {
+          $("#onlineDot").classList.remove("online");
+          $("#playerCount").textContent = error.message || "Nem sikerült lekérni a szerver állapotát.";
         }
-        menuButton.addEventListener("click", () => setMenu(!drawer.classList.contains("open")));
-        scrim.addEventListener("click", () => setMenu(false));
-        drawer.querySelectorAll("[data-scroll]").forEach((button) => button.addEventListener("click", () => {
-          document.getElementById(button.dataset.scroll)?.scrollIntoView({ behavior: "smooth" });
-          setMenu(false);
-        }));
-        document.addEventListener("keydown", (event) => { if (event.key === "Escape") { setMenu(false); loginPanel.classList.remove("open"); } });
-        loginButton.addEventListener("click", () => {
-          const open = !loginPanel.classList.contains("open");
-          loginPanel.classList.toggle("open", open);
-          loginButton.setAttribute("aria-expanded", String(open));
-        });
-        function updateClock() {
-          const now = new Date();
-          $("#clock").textContent = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
-          $("#date").textContent = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", year: "numeric", month: "long", day: "numeric", weekday: "long" }).format(now);
+      }
+      $("#refreshButton").addEventListener("click", refreshServer);
+      refreshServer(); window.setInterval(refreshServer, 60000);
+      $("#copyIp").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(PUBLIC_ADDRESS);
+          $("#copyLabel").textContent = "A vágólapra másolva: play.snoway.hu";
+        } catch {
+          $("#copyStatus").textContent = "Másold ki: play.snoway.hu";
         }
-        updateClock(); setInterval(updateClock, 1000);
-        async function refreshServer() {
-          $("#playerCount").textContent = "Állapot lekérése…";
-          try {
-            const response = await fetch("https://api.mcsrvstat.us/3/play.snoway.hu", { headers: { Accept: "application/json" }, cache: "no-store" });
-            if (!response.ok) throw new Error("A státuszszolgáltatás nem válaszolt.");
-            const data = await response.json();
-            $("#onlineDot").classList.toggle("online", Boolean(data.online));
-            $("#playerCount").textContent = data.online ? `${Number(data.players?.online || 0)} / ${Number(data.players?.max || 0)} játékos` : "A szerver offline";
-            $("#version").textContent = safeText(data.version);
-            $("#software").textContent = safeText(data.software);
-            const lines = (data.motd?.clean || data.motd?.raw || []).map(decodeMOTD).filter(Boolean).slice(0, 3);
-            $("#motd").replaceChildren(...(lines.length ? lines : ["A havas birodalom"]).map((line) => { const p = document.createElement("p"); p.className = "motd"; p.textContent = line; return p; }));
-          } catch (error) {
-            $("#onlineDot").classList.remove("online");
-            $("#playerCount").textContent = error.message || "Nem sikerült lekérni a szerver állapotát.";
-            $("#motd").replaceChildren(Object.assign(document.createElement("p"), { className: "motd", textContent: "A havas birodalom" }));
-          }
-        }
-        $("#refreshButton").addEventListener("click", refreshServer);
-        refreshServer(); setInterval(refreshServer, 60000);
-        $("#copyIp").addEventListener("click", async () => {
-          try { await navigator.clipboard.writeText("play.snoway.hu"); $("#copyLabel").textContent = "A vágólapra másolva"; }
-          catch { $("#copyStatus").textContent = "Másold ki: play.snoway.hu"; }
-          setTimeout(() => { $("#copyLabel").textContent = "Kattints a másoláshoz"; }, 1800);
-        });
-        loginPanel.addEventListener("submit", async (event) => {
-          event.preventDefault();
-          const message = $("#loginMessage"), submit = loginPanel.querySelector("button[type=submit]");
-          const form = new FormData(loginPanel);
-          message.textContent = "Belépés…"; submit.disabled = true;
-          try {
-            const response = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: form.get("username"), password: form.get("password") }) });
-            const result = await response.json();
-            if (!response.ok || !result.ok || !result.player) throw new Error(result.error || "Sikertelen belépés.");
-            const player = result.player;
-            $("#profileName").textContent = `${player.name} · ${player.rank || "default"}`;
-            const stats = [["Játékidő", player.hoursPlayed == null ? "—" : `${player.hoursPlayed} óra`], ["AuraSkills", player.auraSkills ?? "—"], ["Ölések", player.kills ?? "—"], ["Halálok", player.deaths ?? "—"], ["K/D", player.kd ?? "—"], ["Egyenleg", player.balance == null ? "—" : player.balance], ["Szint", player.xpLevel ?? "—"], ["Blokkok", player.blocksPlaced ?? "—"]];
-            $("#stats").replaceChildren(...stats.map(([label, value]) => { const item = document.createElement("div"); item.className = "stat"; const name = document.createElement("span"); name.textContent = label; const val = document.createElement("strong"); val.textContent = String(value); item.append(name, val); return item; }));
-            $("#profile").classList.add("open");
-            loginPanel.classList.remove("open"); loginButton.setAttribute("aria-expanded", "false");
-            loginButton.setAttribute("aria-label", `Belépve: ${player.name}`);
-            message.textContent = "";
-            sessionStorage.setItem("snoway-player", JSON.stringify(player));
-          } catch (error) { message.textContent = error.message || "Nem sikerült csatlakozni a belépési API-hoz."; }
-          finally { submit.disabled = false; }
-        });
-        $("#logoutButton").addEventListener("click", () => {
-          sessionStorage.removeItem("snoway-player"); $("#profile").classList.remove("open");
-          loginButton.setAttribute("aria-label", "Belépés");
-        });
-      })();
-    </script>
-  </body>
+        window.setTimeout(() => { $("#copyLabel").textContent = "Kattints a másoláshoz"; }, 1800);
+      });
+      loginPanel.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const message = $("#loginMessage"), submit = loginPanel.querySelector("button[type=submit]");
+        const formData = new FormData(loginPanel);
+        message.textContent = "Belépés…"; submit.disabled = true;
+        try {
+          const response = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: formData.get("username"), password: formData.get("password") }) });
+          const result = await response.json();
+          if (!response.ok || !result.ok || !result.player) throw new Error(result.error || "Sikertelen belépés.");
+          const player = result.player;
+          $("#profileName").textContent = `${player.name} · ${player.rank || "default"}`;
+          const entries = [["Játékidő", player.hoursPlayed == null ? "—" : `${player.hoursPlayed} óra`], ["AuraSkills", player.auraSkills ?? "—"], ["Ölések", player.kills ?? "—"], ["Halálok", player.deaths ?? "—"], ["K/D", player.kd ?? "—"], ["Egyenleg", player.balance ?? "—"], ["Szint", player.xpLevel ?? "—"], ["Blokkok", player.blocksPlaced ?? "—"]];
+          $("#stats").replaceChildren(...entries.map(([label, value]) => { const item = document.createElement("div"), name = document.createElement("span"), val = document.createElement("strong"); item.className = "stat"; name.textContent = label; val.textContent = String(value); item.append(name, val); return item; }));
+          $("#profile").classList.add("open"); loginPanel.classList.remove("open"); loginButton.setAttribute("aria-expanded", "false");
+          loginButton.setAttribute("aria-label", `Belépve: ${player.name}`); message.textContent = "";
+        } catch (error) { message.textContent = error.message || "Nem sikerült csatlakozni a belépési API-hoz."; }
+        finally { submit.disabled = false; }
+      });
+      $("#logoutButton").addEventListener("click", () => {
+        $("#profile").classList.remove("open"); loginButton.setAttribute("aria-label", "Belépés");
+      });
+    })();
+  </script>
+</body>
 </html>
