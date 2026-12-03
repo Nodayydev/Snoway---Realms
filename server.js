@@ -12,6 +12,7 @@ import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import dotenv from "dotenv";
 import path from "path";
+import fs from "fs/promises";
 import { fileURLToPath } from "url";
 
 dotenv.config();
@@ -249,15 +250,11 @@ async function getPlaytimeHours(uuid) {
   return null;
 }
 
-/**
- * DataBridge vanilla_stats_json – kills, deaths, blocks, playtime
- */
+/** DataBridge vanilla_stats_json – kills, deaths, blocks, playtime */
 async function getVanillaStats(uuid) {
   const out = { kills: null, deaths: null, blocksPlaced: null, playtimeTicks: null };
   try {
-    const [tables] = await worldDb.query(
-      `SHOW TABLES LIKE 'databridge%sta%'`
-    );
+    const [tables] = await worldDb.query(`SHOW TABLES LIKE 'databridge%sta%'`);
     const table = tables[0] ? Object.values(tables[0])[0] : "databridge_stats";
     const [rows] = await worldDb.query(
       `SELECT vanilla_stats_json, xp_level, xp_total FROM \`${table}\` WHERE uuid = ? LIMIT 1`,
@@ -279,8 +276,7 @@ async function getVanillaStats(uuid) {
     const pick = (...keys) => {
       for (const k of keys) {
         if (stats[k] != null) return num(stats[k]);
-        if (stats["minecraft:custom"]?.[k] != null)
-          return num(stats["minecraft:custom"][k]);
+        if (stats["minecraft:custom"]?.[k] != null) return num(stats["minecraft:custom"][k]);
         if (stats.stats?.["minecraft:custom"]?.[k] != null)
           return num(stats.stats["minecraft:custom"][k]);
       }
@@ -288,28 +284,14 @@ async function getVanillaStats(uuid) {
     };
 
     out.kills =
-      pick(
-        "minecraft:player_kills",
-        "player_kills",
-        "PLAYER_KILLS",
-        "mob_kills"
-      ) ?? out.kills;
+      pick("minecraft:player_kills", "player_kills", "PLAYER_KILLS", "mob_kills") ?? out.kills;
     out.deaths = pick("minecraft:deaths", "deaths", "DEATHS") ?? out.deaths;
-    out.blocksPlaced =
-      pick(
-        "minecraft:use_item",
-        "blocks_placed",
-        "PLACE_BLOCK"
-      ) ?? out.blocksPlaced;
+    out.blocksPlaced = pick("minecraft:use_item", "blocks_placed", "PLACE_BLOCK") ?? out.blocksPlaced;
     out.playtimeTicks =
-      pick("minecraft:play_time", "minecraft:play_one_minute", "play_time") ??
-      out.playtimeTicks;
+      pick("minecraft:play_time", "minecraft:play_one_minute", "play_time") ?? out.playtimeTicks;
 
     if (out.blocksPlaced == null && stats.stats?.["minecraft:used"]) {
-      out.blocksPlaced = Object.values(stats.stats["minecraft:used"]).reduce(
-        (a, b) => a + num(b),
-        0
-      );
+      out.blocksPlaced = Object.values(stats.stats["minecraft:used"]).reduce((a, b) => a + num(b), 0);
     }
   } catch (e) {
     console.warn("vanilla stats:", e.message);
@@ -320,12 +302,8 @@ async function getVanillaStats(uuid) {
 /** Inventory blob meta – darabszám, ha van */
 async function getInventorySummary(uuid) {
   try {
-    const [tables] = await worldDb.query(
-      `SHOW TABLES LIKE 'databridge%inv%'`
-    );
-    const table = tables[0]
-      ? Object.values(tables[0])[0]
-      : "databridge_inventory";
+    const [tables] = await worldDb.query(`SHOW TABLES LIKE 'databridge%inv%'`);
+    const table = tables[0] ? Object.values(tables[0])[0] : "databridge_inventory";
     const [rows] = await worldDb.query(
       `SELECT inventory_blob, armor_blob, ender_chest_blob, last_updated
        FROM \`${table}\` WHERE uuid = ? LIMIT 1`,
@@ -386,16 +364,27 @@ async function buildProfile(auth) {
 
 // --- Főoldal és statikus fájlok ---
 
-app.get("/", (_req, res) => {
-  res.sendFile(path.join(__dirname, "index.html"));
+app.get("/", async (_req, res, next) => {
+  try {
+    const html = await fs.readFile(path.join(__dirname, "index.html"), "utf8");
+    const fixes = '<script src="/ui-fixes.js" defer></script>';
+    res.type("html").send(html.replace("</body>", `${fixes}</body>`));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Az új logónév és a korábbi fájlnév is működik, így a statikus oldalak sem törnek el.
+app.get(["/logo.png", "/IMG_0219.png"], (_req, res) => {
+  res.sendFile(path.join(__dirname, "IMG_0219.png"));
 });
 
 app.get("/favicon.svg", (_req, res) => {
   res.sendFile(path.join(__dirname, "favicon.svg"));
 });
 
-app.get("/IMG_0219.png", (_req, res) => {
-  res.sendFile(path.join(__dirname, "IMG_0219.png"));
+app.get("/ui-fixes.js", (_req, res) => {
+  res.sendFile(path.join(__dirname, "ui-fixes.js"));
 });
 
 // --- API routes ---
@@ -404,7 +393,7 @@ app.get("/api/health", (_req, res) => {
   res.json({ ok: true, service: "snoway-api" });
 });
 
-/** POST /api/login  { username, password } */
+/** POST /api/login { username, password } */
 app.post("/api/login", async (req, res) => {
   try {
     const username = cleanName(req.body?.username);
@@ -426,7 +415,7 @@ app.post("/api/login", async (req, res) => {
   }
 });
 
-/** GET /api/player/:name  – publikus profil (skin, rang, statok), jelszó nélkül */
+/** GET /api/player/:name – publikus profil jelszó nélkül */
 app.get("/api/player/:name", async (req, res) => {
   try {
     const auth = await findAuth(req.params.name);
@@ -439,7 +428,7 @@ app.get("/api/player/:name", async (req, res) => {
   }
 });
 
-app.listen(Number(PORT), () => {
-  console.log(`Snoway API http://127.0.0.1:${PORT}`);
+app.listen(Number(process.env.PORT || PORT), "0.0.0.0", () => {
+  console.log(`Snoway API listening on port ${process.env.PORT || PORT}`);
   console.log(`Login DB=${DB_LOGIN} Economy=${DB_ECONOMY} World=${DB_WORLD}`);
 });
