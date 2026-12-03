@@ -27,7 +27,7 @@ app.use(cors({ origin: CORS_ORIGIN === "*" ? true : CORS_ORIGIN.split(",").map((
 app.use(express.static(__dirname, { etag: false, lastModified: false, maxAge: 0, setHeaders(res) { res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate"); } }));
 
 function pool(database) {
-  return mysql.createPool({ host: DB_HOST, port: Number(DB_PORT), user: DB_USER, password: DB_PASSWORD, database, waitForConnections: true, connectionLimit: 5, timezone: "Z" });
+  return mysql.createPool({ host: DB_HOST, port: Number(DB_PORT), user: DB_USER, password: DB_PASSWORD, database, waitForConnections: true, connectionLimit: 1, timezone: "Z" });
 }
 const loginDb = pool(DB_LOGIN), economyDb = pool(DB_ECONOMY), worldDb = pool(DB_WORLD);
 function cleanName(name) { return String(name || "").trim().slice(0, 16); }
@@ -117,15 +117,12 @@ async function buildProfile(auth) {
   return { name, uuid, rank, skins: skinUrls(uuid, name), registeredAt: auth.REGDATE || null, lastLoginAt: auth.LOGINDATE || null, balance, auraSkills: aura, hoursPlayed: hours, kills: vanilla.kills, deaths: vanilla.deaths, kd: kd(vanilla.kills, vanilla.deaths), blocksPlaced: vanilla.blocksPlaced, xpLevel: vanilla.xpLevel ?? null, inventory };
 }
 
-// Static site; explicit no-cache headers stop clients/proxies serving stale HTML.
 app.use(express.static(__dirname, { etag: false, lastModified: false, maxAge: 0, setHeaders(res) { res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate"); } }));
 app.get("/", (_req, res) => res.sendFile(path.join(__dirname, "index.html")));
 app.get("/api/health", (_req, res) => res.json({ ok: true, service: "snoway-api" }));
-
 function decodeEntities(value) {
   return String(value ?? "").replace(/&(?:amp|gt|lt|quot|apos|#39|#\d+|#x[\da-f]+);/gi, (entity) => {
-    const named = { "&amp;": "&", "&gt;": ">", "&lt;": "<", "&quot;": '"', "&apos;": "'", "&#39;": "'" };
-    const key = entity.toLowerCase();
+    const named = { "&amp;": "&", "&gt;": ">", "&lt;": "<", "&quot;": '"', "&apos;": "'", "&#39;": "'" }, key = entity.toLowerCase();
     if (named[key] !== undefined) return named[key];
     if (key.startsWith("&#x")) return String.fromCodePoint(parseInt(key.slice(3, -1), 16));
     if (key.startsWith("&#")) return String.fromCodePoint(Number(key.slice(2, -1)));
@@ -137,8 +134,6 @@ function cleanMotd(value) {
   for (let i = 0; i < 3; i++) { const decoded = decodeEntities(text); if (decoded === text) break; text = decoded; }
   return text.replace(/[§&][0-9a-fk-or]/gi, "").replace(/\\u003[eE]/g, ">").replace(/\\u003[cC]/g, "<").replace(/\s+/g, " ").trim();
 }
-
-// Server's internal address is used only for querying. The frontend displays/copies play.snoway.hu.
 app.get("/api/server-status", async (_req, res) => {
   try {
     const url = `https://api.mcsrvstat.us/3/${encodeURIComponent(MC_STATUS_HOST)}:${encodeURIComponent(MC_STATUS_PORT)}`;
@@ -146,10 +141,7 @@ app.get("/api/server-status", async (_req, res) => {
     if (!response.ok) return res.status(502).json({ error: "A Minecraft státuszszolgáltatás nem válaszolt." });
     const data = await response.json();
     res.set("Cache-Control", "no-store").json({ online: Boolean(data.online), address: "play.snoway.hu", version: cleanMotd(data.version), software: cleanMotd(data.software), motd: { clean: (data.motd?.clean || data.motd?.raw || []).map(cleanMotd).filter(Boolean).slice(0, 3) }, players: { online: Number(data.players?.online || 0), max: Number(data.players?.max || 0) } });
-  } catch (error) {
-    console.error("Minecraft status:", error.message);
-    res.status(502).json({ error: "Nem sikerült lekérni a Minecraft szerver állapotát." });
-  }
+  } catch (error) { console.error("Minecraft status:", error.message); res.status(502).json({ error: "Nem sikerült lekérni a Minecraft szerver állapotát." }); }
 });
 app.get(["/logo.png", "/IMG_0219.png"], (_req, res) => res.sendFile(path.join(__dirname, "IMG_0219.png")));
 app.post("/api/login", async (req, res) => {
@@ -162,15 +154,8 @@ app.post("/api/login", async (req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ error: "Szerver hiba a belépésnél." }); }
 });
 app.get("/api/player/:name", async (req, res) => {
-  try {
-    const auth = await findAuth(req.params.name);
-    if (!auth) return res.status(404).json({ error: "Nincs ilyen játékos." });
-    res.json({ ok: true, player: await buildProfile(auth) });
-  } catch (e) { console.error(e); res.status(500).json({ error: "Szerver hiba." }); }
+  try { const auth = await findAuth(req.params.name); if (!auth) return res.status(404).json({ error: "Nincs ilyen játékos." }); res.json({ ok: true, player: await buildProfile(auth) }); }
+  catch (e) { console.error(e); res.status(500).json({ error: "Szerver hiba." }); }
 });
-
 const listenPort = Number(process.env.PORT || PORT);
-app.listen(listenPort, "0.0.0.0", () => {
-  console.log(`Snoway API listening on port ${listenPort}`);
-  console.log(`Minecraft status target=${MC_STATUS_HOST}:${MC_STATUS_PORT}`);
-});
+app.listen(listenPort, "0.0.0.0", () => { console.log(`Snoway API listening on port ${listenPort}`); console.log(`Minecraft status target=${MC_STATUS_HOST}:${MC_STATUS_PORT}`); });
