@@ -52,7 +52,7 @@ A `.env` tartalmazza az összes titkos és szerverfüggő adatot. **Soha ne töl
 
 | Kulcs | Alapérték | Mire való |
 |---|---|---|
-| `NODE_ENV` | `production` | `production` módban HSTS és https-kényszerítés is jár. Helyi géphez: `development` |
+| `NODE_ENV` | `production` | `production` módban a https-en érkező kérésekre HSTS és https-kényszerítés is jár (sima http-n, pl. IP:porton nem). Helyi géphez: `development` |
 | `HOST` / `PORT` | `0.0.0.0` / `3001` | hol figyeljen a szerver. Pterodactylon a `PORT` maradjon üres: ilyenkor a panel `SERVER_PORT` változóját használja |
 | `TRUST_PROXY` | `false` | ha Nginx, Cloudflare vagy Render mögött fut, a proxyk **száma** (általában `1`). Enélkül a rate limit mindenkit egy IP-nek látna |
 | `CORS_ORIGIN` | üres | csak akkor kell, ha **másik domainről** hívod az API-t (vesszővel elválasztott lista) |
@@ -131,7 +131,7 @@ A rendszer ezeket a védelmeket tartalmazza:
 - **Brute force elleni védelem:** a sikertelen belépéseket IP-címenként és fiókonként is korlátozza, és az egész API-n van egy általános kéréskorlát.
 - **Nem árulja el, mely fiókok léteznek:** nem létező névnél is lefut egy bcrypt-ellenőrzés, és a hibaüzenet mindkét esetben ugyanaz. A hash-összehasonlítás időzítésbiztos (`timingSafeEqual`).
 - **SQL injection ellen** minden érték paraméterezett lekérdezéssel megy az adatbázisba. A tábla- és oszlopneveket indításkor ellenőrzi, és `escapeId`-vel adja át.
-- **Biztonsági fejlécek (Helmet):** szigorú Content-Security-Policy (csak saját szkriptek és stílusok, nincs inline JS), clickjacking elleni védelem, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, éles módban HSTS.
+- **Biztonsági fejlécek (Helmet):** szigorú Content-Security-Policy (csak saját szkriptek és stílusok, nincs inline JS), clickjacking elleni védelem, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, éles módban, https-en HSTS.
 - **XSS ellen** a frontend minden szerverről jövő szöveget `textContent`-tel tesz ki, sehol nincs `innerHTML`.
 - **Nincs stack trace a válaszokban:** a hibák csak a szerver naplójába kerülnek, a böngésző általános üzenetet kap.
 - **Korlátozott bemenet:** legfeljebb 2 KB-os JSON-törzs, legfeljebb 16 karakteres név és 128 karakteres jelszó.

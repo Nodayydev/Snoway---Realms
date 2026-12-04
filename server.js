@@ -20,27 +20,35 @@ app.disable("x-powered-by");
 app.set("trust proxy", config.server.trustProxy);
 
 // ---- Biztonsági fejlécek -------------------------------------------------
-app.use(helmet({
-  contentSecurityPolicy: {
-    useDefaults: true,
-    directives: {
-      "default-src": ["'self'"],
-      "script-src": ["'self'"],
-      "style-src": ["'self'"],
-      "font-src": ["'self'"],
-      "img-src": ["'self'", "data:", "https://mc-heads.net"],
-      "connect-src": ["'self'"],
-      "frame-ancestors": ["'none'"],
-      "form-action": ["'self'"],
-      "base-uri": ["'self'"],
-      "object-src": ["'none'"],
-      // Lokális http-s fejlesztésnél ne kényszerítsen https-t.
-      "upgrade-insecure-requests": config.isProduction ? [] : null
-    }
-  },
-  strictTransportSecurity: config.isProduction ? { maxAge: 15552000, includeSubDomains: false } : false,
-  referrerPolicy: { policy: "strict-origin-when-cross-origin" }
-}));
+// A https-kényszerítést (upgrade-insecure-requests, HSTS) csak akkor küldjük,
+// ha a kérés tényleg https-en jött. Ha sima http-n fut (pl. Pterodactyl
+// IP:port), a böngésző különben https-re írná át a CSS/JS/API kéréseket, és az
+// oldal szétesne. Proxy mögött (Render, Cloudflare) ehhez TRUST_PROXY kell.
+function securityHeaders(https) {
+  return helmet({
+    contentSecurityPolicy: {
+      useDefaults: true,
+      directives: {
+        "default-src": ["'self'"],
+        "script-src": ["'self'"],
+        "style-src": ["'self'"],
+        "font-src": ["'self'"],
+        "img-src": ["'self'", "data:", "https://mc-heads.net"],
+        "connect-src": ["'self'"],
+        "frame-ancestors": ["'none'"],
+        "form-action": ["'self'"],
+        "base-uri": ["'self'"],
+        "object-src": ["'none'"],
+        "upgrade-insecure-requests": https ? [] : null
+      }
+    },
+    strictTransportSecurity: https ? { maxAge: 15552000, includeSubDomains: false } : false,
+    referrerPolicy: { policy: "strict-origin-when-cross-origin" }
+  });
+}
+const httpsHeaders = securityHeaders(true);
+const httpHeaders = securityHeaders(false);
+app.use((req, res, next) => (config.isProduction && req.secure ? httpsHeaders : httpHeaders)(req, res, next));
 app.use((_req, res, next) => {
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
   next();
