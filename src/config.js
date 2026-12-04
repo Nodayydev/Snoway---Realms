@@ -54,6 +54,56 @@ function identifier(name, fallback, { allowEmpty = false, isRequired = false } =
   return value;
 }
 
+// Adatbázisonkénti kapcsolat: DB_<NÉV>_HOST, _PORT, _USER, _PASSWORD, _NAME,
+// _SSL. Ami nincs megadva, azt a közös DB_HOST, DB_PORT stb. pótolja, így ha
+// minden egy szerveren van, elég a közös értékeket kitölteni.
+function database(prefix) {
+  const key = suffix => `DB_${prefix}_${suffix}`;
+  const pick = (suffix, fallback = "") => optional(key(suffix), optional(`DB_${suffix}`, fallback));
+  const need = suffix => {
+    const value = pick(suffix);
+    if (value === "") errors.push(`${key(suffix)} hiányzik (vagy a közös DB_${suffix})`);
+    return value;
+  };
+  const port = (suffix, fallback) => {
+    const raw = pick(suffix, String(fallback));
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 1 || value > 65535) {
+      errors.push(`${key(suffix)} 1 és 65535 közötti port legyen (most: "${raw}")`);
+      return fallback;
+    }
+    return value;
+  };
+  const flag = (suffix, fallback) => {
+    const raw = pick(suffix, fallback ? "true" : "false").toLowerCase();
+    if (["1", "true", "yes", "igen", "on"].includes(raw)) return true;
+    if (["0", "false", "no", "nem", "off"].includes(raw)) return false;
+    errors.push(`${key(suffix)} értéke true vagy false legyen (most: "${raw}")`);
+    return fallback;
+  };
+
+  // Az adatbázis neve: DB_LOGIN_NAME, vagy a régi formában DB_LOGIN.
+  const name = optional(key("NAME"), optional(`DB_${prefix}`));
+  if (name === "") errors.push(`${key("NAME")} hiányzik`);
+  else if (!IDENTIFIER.test(name)) errors.push(`${key("NAME")} csak betűt, számot és aláhúzást tartalmazhat (most: "${name}")`);
+
+  const host = need("HOST");
+  if (host && !/^[A-Za-z0-9.:-]{1,253}$/.test(host)) {
+    errors.push(`${key("HOST")} csak hosztnév vagy IP lehet (port nélkül, azt a ${key("PORT")} adja)`);
+  }
+
+  return {
+    label: prefix.toLowerCase(),
+    name,
+    host,
+    port: port("PORT", 3306),
+    user: need("USER"),
+    password: need("PASSWORD"),
+    ssl: flag("SSL", false),
+    sslRejectUnauthorized: flag("SSL_REJECT_UNAUTHORIZED", true)
+  };
+}
+
 function enumValue(name, fallback, allowed) {
   const value = optional(name, fallback).toLowerCase();
   if (!allowed.includes(value)) {
@@ -91,17 +141,12 @@ export const config = {
     corsOrigins: list("CORS_ORIGIN")
   },
   db: {
-    host: required("DB_HOST"),
-    port: int("DB_PORT", 3306, { min: 1, max: 65535 }),
-    user: required("DB_USER"),
-    password: required("DB_PASSWORD"),
-    ssl: bool("DB_SSL", false),
-    sslRejectUnauthorized: bool("DB_SSL_REJECT_UNAUTHORIZED", true),
     connectionLimit: int("DB_CONNECTION_LIMIT", 1, { min: 1, max: 20 }),
+    // Mindhárom adatbázis külön szerveren, külön felhasználóval is lehet.
     databases: {
-      login: identifier("DB_LOGIN", "", { isRequired: true }),
-      economy: identifier("DB_ECONOMY", "", { isRequired: true }),
-      world: identifier("DB_WORLD", "", { isRequired: true })
+      login: database("LOGIN"),
+      economy: database("ECONOMY"),
+      world: database("WORLD")
     }
   },
   auth: {
@@ -150,6 +195,8 @@ if (errors.length) {
   process.exit(1);
 }
 
-if (config.db.user.toLowerCase() === "root") {
-  console.warn("Figyelem: a DB_USER root. Használj külön, csak SELECT joggal rendelkező felhasználót (lásd README).");
+for (const db of Object.values(config.db.databases)) {
+  if (db.user.toLowerCase() === "root") {
+    console.warn(`Figyelem: a(z) ${db.label} adatbázis felhasználója root. Használj külön, csak SELECT joggal rendelkező felhasználót (lásd README).`);
+  }
 }

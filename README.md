@@ -42,11 +42,9 @@ A `.env` tartalmazza az összes titkos és szerverfüggő adatot. **Soha ne töl
 
 | Kulcs | Mire való |
 |---|---|
-| `DB_HOST`, `DB_PORT` | a MySQL szerver címe és portja |
-| `DB_USER`, `DB_PASSWORD` | a weboldal saját, **csak olvasási jogú** MySQL-felhasználója (lásd lent) |
-| `DB_LOGIN` | a LimboAuth/LibreLogin adatbázis (benne az `AUTH` tábla) |
-| `DB_ECONOMY` | a gazdaság adatbázisa |
-| `DB_WORLD` | a LuckPerms, AuraSkills, ajLeaderboards, Plan és DataBridge táblák adatbázisa |
+| `DB_LOGIN_HOST`, `DB_LOGIN_PORT`, `DB_LOGIN_USER`, `DB_LOGIN_PASSWORD`, `DB_LOGIN_NAME` | a LimboAuth/LibreLogin adatbázis (benne az `AUTH` tábla): cím, port, **csak olvasási jogú** felhasználó, jelszó és adatbázisnév |
+| `DB_ECONOMY_HOST`, `DB_ECONOMY_PORT`, `DB_ECONOMY_USER`, `DB_ECONOMY_PASSWORD`, `DB_ECONOMY_NAME` | ugyanez a gazdaság adatbázisára |
+| `DB_WORLD_HOST`, `DB_WORLD_PORT`, `DB_WORLD_USER`, `DB_WORLD_PASSWORD`, `DB_WORLD_NAME` | ugyanez a LuckPerms, AuraSkills, ajLeaderboards, Plan és DataBridge táblák adatbázisára |
 | `MC_STATUS_HOST`, `MC_STATUS_PORT` | a Minecraft szerver IP-je/hosztneve és portja az állapotlekéréshez |
 | `MC_PUBLIC_ADDRESS` | a játékosoknak mutatott cím, pl. `play.snoway.hu` |
 
@@ -58,7 +56,8 @@ A `.env` tartalmazza az összes titkos és szerverfüggő adatot. **Soha ne töl
 | `HOST` / `PORT` | `0.0.0.0` / `3001` | hol figyeljen a szerver. Pterodactylon a `PORT` maradjon üres: ilyenkor a panel `SERVER_PORT` változóját használja |
 | `TRUST_PROXY` | `false` | ha Nginx, Cloudflare vagy Render mögött fut, a proxyk **száma** (általában `1`). Enélkül a rate limit mindenkit egy IP-nek látna |
 | `CORS_ORIGIN` | üres | csak akkor kell, ha **másik domainről** hívod az API-t (vesszővel elválasztott lista) |
-| `DB_SSL` | `false` | `true`, ha a MySQL másik gépen fut, és támogatja a titkosított kapcsolatot |
+| `DB_LOGIN_SSL`, `DB_ECONOMY_SSL`, `DB_WORLD_SSL` | `false` | `true`, ha az adott MySQL másik gépen fut, és támogatja a titkosított kapcsolatot |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_SSL` | üres | közös alapértékek: ha egy adatbázisnál valamelyik `DB_<NÉV>_…` sor hiányzik, ezt használja. Ha minden egy szerveren van, elég ezeket kitölteni |
 | `DB_CONNECTION_LIMIT` | `1` | MySQL-kapcsolatok száma adatbázisonként |
 | `AUTH_HASH` | `sha256` | `sha256`, `bcrypt` vagy `sha256_salted` – a LimboAuth/LibreLogin beállításával egyezzen. A `$2…` kezdetű bcrypt hasheket mindig felismeri |
 | `ECONOMY_TABLE`, `ECONOMY_UUID_COL`, `ECONOMY_BALANCE_COL`, `ECONOMY_NAME_COL` | `economy`, `player_uuid`, `balance`, üres | ha az egyenleg nem az `ajlb_vault_eco_balance` táblában van |
@@ -76,7 +75,7 @@ A tábla- és oszlopneveket a szerver indításkor ellenőrzi: csak betűt, szá
 
 ### Csak olvasási jogú MySQL-felhasználó
 
-A weboldalnak semmit nem kell írnia az adatbázisba, ezért ne a `root` felhasználóval vagy a pluginok felhasználójával csatlakozz. Hozz létre egy külön felhasználót, és a `%` helyére írd azt a címet, ahonnan a weboldal csatlakozik:
+A weboldalnak semmit nem kell írnia az adatbázisba, ezért ne a `root` felhasználóval vagy a pluginok felhasználójával csatlakozz. Hozz létre egy külön felhasználót, és a `%` helyére írd azt a címet, ahonnan a weboldal csatlakozik. Ha az adatbázisok külön MySQL-szervereken vannak, mindegyiken csak a saját sorát futtasd (a `CREATE USER` sort mindegyiken), és a felhasználót a `DB_<NÉV>_USER` / `DB_<NÉV>_PASSWORD` sorba írd:
 
 ```sql
 CREATE USER 'snoway_web'@'%' IDENTIFIED BY 'hosszu-veletlen-jelszo';

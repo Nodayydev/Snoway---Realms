@@ -1,17 +1,17 @@
 import mysql from "mysql2/promise";
 import { config } from "./config.js";
 
-function createPool(database) {
-  const { db } = config;
+// Minden adatbázis saját kapcsolatot kap (host, port, felhasználó, jelszó, SSL).
+function createPool(db) {
   return mysql.createPool({
     host: db.host,
     port: db.port,
     user: db.user,
     password: db.password,
-    database,
+    database: db.name,
     ssl: db.ssl ? { rejectUnauthorized: db.sslRejectUnauthorized } : undefined,
     waitForConnections: true,
-    connectionLimit: db.connectionLimit,
+    connectionLimit: config.db.connectionLimit,
     queueLimit: 50,
     connectTimeout: 10_000,
     enableKeepAlive: true,
