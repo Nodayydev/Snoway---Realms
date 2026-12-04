@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07111d">
+  <meta name="description" content="A Snoway Realms játékos-kézikönyve: egyedi rendszerek, világok és extraction szabályok.">
+  <title>Játékos-kézikönyv · Snoway Realms</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preload" href="/fonts/pixelify-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/site.css">
+  <script src="/js/kezikonyv.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#fo-tartalom">Ugrás a tartalomra</a>
+
+  <header class="topbar">
+    <nav class="navpill" aria-label="Főmenü">
+      <a class="navpill__brand" href="/" aria-label="Snoway Realms főoldal">
+        <img src="/favicon.svg" alt="" width="28" height="28">
+        <span>Snoway</span>
+      </a>
+      <ul class="navpill__links">
+        <li><a href="#rendszerek">Rendszerek</a></li>
+        <li><a href="#vilagok">Világok</a></li>
+      </ul>
+      <a class="btn btn--ghost btn--small" href="/">Vissza a főoldalra</a>
+    </nav>
+  </header>
+
+  <main id="fo-tartalom">
+    <section class="hero hero--center hero--short" aria-labelledby="heroTitle">
+      <canvas class="hero__snow" id="snow" aria-hidden="true"></canvas>
+      <div class="hero__inner">
+        <div class="hero__copy">
+          <p class="hero__kicker">Játékos-kézikönyv</p>
+          <h1 class="hero__title" id="heroTitle">Üdvözlünk a Snoway – Realms szerveren!</h1>
+          <p class="hero__lead">Ez a kézikönyv segít megismerni a szerver működését, a világokat és az egyedi rendszereket. Érdemes elolvasnod, mielőtt belevágsz!</p>
+          <blockquote class="quote hero__quote"><p><em>Jó, hogy itt vagy – nézz körül, ismerd meg a világot, és készülj fel a kalandra!</em></p></blockquote>
+        </div>
+      </div>
+      <div class="hero__ridges" aria-hidden="true"></div>
+    </section>
+
+    <div class="handbook">
+      <section class="block" id="rendszerek" aria-labelledby="rendszerekTitle">
+        <h2 id="rendszerekTitle">Egyedi rendszerek</h2>
+        <article class="entry">
+          <h3>MineBlock – védelem</h3>
+          <p>A MineBlock automatikusan védi az általad lehelyezett blokkokat. Más játékosok nem tudják szabadon rombolni a védett építményeidet.</p>
+          <p>A <code>/trust</code> paranccsal megbízhatsz játékosokban, és hozzáadhatod őket a védelmedhez.</p>
+          <p><strong>Személyes ládák:</strong> a természetesen generált ládák tartalma játékosonként különálló. Ha valaki kifoszt egy falusi ládát, attól a többi játékos még megtalálhatja benne a tárgyakat.</p>
+        </article>
+        <article class="entry">
+          <h3>MineAFK – AFK-védelem</h3>
+          <p>A MineAFK rendszer az AFK-zással való visszaélések és az AFK-farmok korlátozására szolgál. A tétlen játékosok környezetében lévő chunkok kezelésével segít megelőzni ezeket.</p>
+        </article>
+        <article class="entry">
+          <h3>Gacha – különleges tárgyak</h3>
+          <p>A Gacha rendszerben különféle extra tárgyakat és kiegészítőket szerezhetsz. Nézz körül a <code>/gacha</code> felületen, és próbáld ki a szerencsédet!</p>
+        </article>
+        <article class="entry">
+          <h3>MineShop – dinamikus gazdaság</h3>
+          <p>A szerver gazdasága folyamatosan alkalmazkodik a játékosok kereskedelméhez:</p>
+          <ul>
+            <li>Ha egy tárgyból sokat adnak el, annak ára csökkenhet.</li>
+            <li>Ha egy tárgyból sokat vásárolnak, annak ára emelkedhet.</li>
+          </ul>
+          <p>Érdemes figyelni az árak változását, mert a megfelelő időzítés sokat számíthat!</p>
+        </article>
+      </section>
+
+      <section class="block" id="vilagok" aria-labelledby="vilagokTitle">
+        <h2 id="vilagokTitle">Világok</h2>
+        <article class="entry">
+          <h3>Lobby</h3>
+          <p>Innen érheted el a különböző világokat, megtekintheted a statisztikáidat, valamint megtalálhatod a boltokat és egyéb szolgáltatásokat.</p>
+        </article>
+        <article class="entry">
+          <h3>Túlélővilág</h3>
+          <p>Ez a szerver fő Economy-világa, ahol felépítheted az otthonodat, farmokat készíthetsz, vagy kialakíthatod a bázisodat.</p>
+          <p>Itt működnek a szerver legfontosabb egyedi rendszerei, például a MineBlock, a MineAFK és a MineShop.</p>
+          <p class="callout"><strong>Világhatár:</strong> X és Z irányban −15&nbsp;000 és +15&nbsp;000 blokk között. A világ körbezárt: ha eléred az egyik szélét, a rendszer a túloldalára teleportál. Képzeld el úgy, mintha egy bolygón járnál körbe!</p>
+        </article>
+        <article class="entry">
+          <h3>Nether és End</h3>
+          <p>A Nether és az End szintén körbezárt világok, amelyek saját, 5&nbsp;000 blokkos határral rendelkeznek.</p>
+          <p>Fedezd fel őket, gyűjts ritka nyersanyagokat, és készülj fel a veszélyekre!</p>
+        </article>
+        <article class="entry">
+          <h3>Bányászvilág</h3>
+          <p>A Bányászvilág egy különleges, időszakosan újrainduló világ.</p>
+          <ul class="facts">
+            <li><b>Újraindítás</b>3 havonta</li>
+            <li><b>Építkezés</b>nem érdemes, a világ újraindul</li>
+            <li><b>PvP</b>engedélyezett</li>
+            <li><b>Ellenséges mobok</b>nem spawnolnak</li>
+          </ul>
+          <p>Ez a világ elsősorban nyersanyaggyűjtésre és zsákmányszerzésre szolgál – itt a gyűjtésé a főszerep.</p>
+        </article>
+        <article class="entry">
+          <h3>Extraction – zsákmány és menekülés</h3>
+          <p>Ezek a világok egy extraction játékhoz hasonlítanak:</p>
+          <ol class="steps">
+            <li>Belépsz a világba, és értékes tárgyakat gyűjtesz.</li>
+            <li>Megpróbálsz biztonságosan kijutni.</li>
+            <li>Ha sikerül kijutnod, a nálad lévő tárgyak a tieid maradnak.</li>
+          </ol>
+        </article>
+        <article class="entry">
+          <h3>Mi történik, ha meghalsz?</h3>
+          <p>Halál esetén elveszíted a nálad lévő tárgyakat. Megpróbálhatsz visszatérni a halálod helyszínére, és visszaszerezni a felszerelésedet. Ha nem sikerül, a tárgyak eltűnhetnek, vagy más játékosok megszerezhetik őket.</p>
+          <p class="callout"><em>Amit nem menekítesz ki, azt elveszítheted!</em></p>
+        </article>
+      </section>
+
+      <div class="handbook__end">
+        <p>Jó játékot és kellemes időtöltést kíván a Snoway csapata!</p>
+        <button class="spoiler" type="button" aria-expanded="false">Hamarosan!</button>
+        <a class="btn btn--ice" href="/">Vissza a főoldalra</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer__inner">
+      <p><strong>Snoway Realms</strong> – play.snoway.hu</p>
+      <p class="footer__note">A Snoway Realms nem áll kapcsolatban a Mojang AB-vel vagy a Microsofttal.</p>
+    </div>
+  </footer>
+</body>
+</html>

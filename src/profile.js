@@ -1,0 +1,258 @@
+import { config } from "./config.js";
+import { economyDb, worldDb, escapeId } from "./db.js";
+
+const t = config.tables;
+
+function num(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function nullableNum(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** A UUID kötőjeles és kötőjel nélküli alakja – a pluginok vegyesen tárolják. */
+function uuidPair(uuid) {
+  const raw = String(uuid || "");
+  const clean = raw.replace(/-/g, "").toLowerCase();
+  return [raw || clean, clean || raw];
+}
+
+function warn(scope, error) {
+  console.warn(`[profil] ${scope}: ${error.message}`);
+}
+
+export function skinUrls(uuid, name) {
+  const id = String(uuid || "").replace(/-/g, "");
+  const key = /^[0-9a-f]{32}$/i.test(id) ? id : encodeURIComponent(name || "Steve");
+  return {
+    avatar: `https://mc-heads.net/avatar/${key}/128`,
+    body: `https://mc-heads.net/body/${key}/right`
+  };
+}
+
+async function getRank(uuid, username) {
+  try {
+    const [a, b] = uuidPair(uuid);
+    const [rows] = await worldDb.query(
+      `SELECT primary_group FROM luckperms_players
+       WHERE uuid IN (?, ?) OR username = ? LIMIT 1`,
+      [a, b, username.toLowerCase()]
+    );
+    if (rows[0]?.primary_group) return String(rows[0].primary_group);
+  } catch (error) { warn("luckperms", error); }
+  return "default";
+}
+
+async function getBalance(uuid, name) {
+  const [a, b] = uuidPair(uuid);
+  for (const db of [economyDb, worldDb]) {
+    try {
+      const [rows] = await db.query(
+        "SELECT value AS balance FROM ajlb_vault_eco_balance WHERE id IN (?, ?) LIMIT 1",
+        [a, b]
+      );
+      if (rows[0]) return num(rows[0].balance, 0);
+    } catch { /* A tábla a másik adatbázisban is lehet. */ }
+  }
+
+  try {
+    const balanceCol = escapeId(t.economyBalanceCol);
+    const table = escapeId(t.economy);
+    const [rows] = t.economyNameCol
+      ? await economyDb.query(`SELECT ${balanceCol} AS balance FROM ${table} WHERE ${escapeId(t.economyNameCol)} = ? LIMIT 1`, [name])
+      : await economyDb.query(`SELECT ${balanceCol} AS balance FROM ${table} WHERE ${escapeId(t.economyUuidCol)} IN (?, ?) LIMIT 1`, [a, b]);
+    return rows[0] ? num(rows[0].balance, 0) : null;
+  } catch (error) {
+    warn("economy", error);
+    return null;
+  }
+}
+
+async function getAuraSkills(uuid) {
+  try {
+    const [, clean] = uuidPair(uuid);
+    const [users] = await worldDb.query(
+      `SELECT user_id, mana, last_updated FROM auraskills_users
+       WHERE REPLACE(LOWER(player_uuid), '-', '') = ? LIMIT 1`,
+      [clean]
+    );
+    if (!users[0]) return null;
+
+    const [levels] = await worldDb.query(
+      "SELECT skill_name, skill_level, skill_xp FROM auraskills_skill_levels WHERE user_id = ?",
+      [users[0].user_id]
+    );
+
+    return {
+      mana: nullableNum(users[0].mana),
+      totalLevel: levels.reduce((sum, row) => sum + num(row.skill_level), 0),
+      totalXp: levels.reduce((sum, row) => sum + num(row.skill_xp), 0),
+      maxLevel: levels.reduce((max, row) => Math.max(max, num(row.skill_level)), 0),
+      skills: levels.map(row => ({ name: String(row.skill_name), level: num(row.skill_level), xp: num(row.skill_xp) })),
+      lastUpdated: users[0].last_updated || null
+    };
+  } catch (error) {
+    warn("auraskills", error);
+    return null;
+  }
+}
+
+async function getPlaytimeHours(uuid) {
+  const [a, b] = uuidPair(uuid);
+  try {
+    const [rows] = await worldDb.query(
+      "SELECT value FROM ajlb_statistic_hours_played WHERE id IN (?, ?) LIMIT 1",
+      [a, b]
+    );
+    if (rows[0]?.value != null) return num(rows[0].value);
+  } catch (error) { warn("hours played", error); }
+
+  try {
+    const [users] = await worldDb.query(
+      `SELECT * FROM ${escapeId(t.planUsers)} WHERE uuid IN (?, ?) LIMIT 1`,
+      [a, b]
+    );
+    if (users[0]?.playtime != null) {
+      const raw = num(users[0].playtime);
+      return raw > 1e9 ? Math.round(raw / 3_600_000) : Math.round(raw / 3600);
+    }
+  } catch (error) { warn("plan users", error); }
+
+  try {
+    const [sessions] = await worldDb.query(
+      `SELECT SUM(session_end - session_start) AS total FROM ${escapeId(t.planSessions)}
+       WHERE uuid IN (?, ?) AND session_end > session_start`,
+      [a, b]
+    );
+    if (sessions[0]?.total != null) return Math.round(num(sessions[0].total) / 3_600_000);
+  } catch (error) { warn("plan sessions", error); }
+  return null;
+}
+
+async function getKillsAndDeaths(uuid) {
+  const out = { kills: null, deaths: null };
+  const [a, b] = uuidPair(uuid);
+  try {
+    const [rows] = await worldDb.query("SELECT value FROM ajlb_statistic_player_kills WHERE id IN (?, ?) LIMIT 1", [a, b]);
+    if (rows[0]) out.kills = num(rows[0].value);
+  } catch (error) { warn("kills", error); }
+  try {
+    const [rows] = await worldDb.query("SELECT value FROM ajlb_statistic_deaths WHERE id IN (?, ?) LIMIT 1", [a, b]);
+    if (rows[0]) out.deaths = num(rows[0].value);
+  } catch (error) { warn("deaths", error); }
+  return out;
+}
+
+/** Az első `LIKE` mintára illeszkedő tábla neve (DataBridge prefixe szerverenként más lehet). */
+const tableCache = new Map();
+async function findTable(pattern) {
+  if (tableCache.has(pattern)) return tableCache.get(pattern);
+  const [tables] = await worldDb.query("SHOW TABLES LIKE ?", [pattern]);
+  const name = tables[0] ? String(Object.values(tables[0])[0]) : null;
+  tableCache.set(pattern, name);
+  return name;
+}
+
+async function getVanillaStats(uuid) {
+  const out = { kills: null, deaths: null, blocksPlaced: null, playtimeTicks: null, xpLevel: null };
+  const [a, b] = uuidPair(uuid);
+  try {
+    const table = await findTable("databridge%stat%");
+    if (!table) return out;
+    const [rows] = await worldDb.query(`SELECT * FROM ${escapeId(table)} WHERE uuid IN (?, ?) LIMIT 1`, [a, b]);
+    if (!rows[0]) return out;
+    const row = rows[0];
+    out.xpLevel = nullableNum(row.xp_level);
+
+    let stats = row.vanilla_stats_json;
+    if (typeof stats === "string") { try { stats = JSON.parse(stats); } catch { stats = null; } }
+    if (!stats || typeof stats !== "object") return out;
+
+    const pick = (...keys) => {
+      for (const key of keys) {
+        if (stats[key] != null) return num(stats[key]);
+        if (stats["minecraft:custom"]?.[key] != null) return num(stats["minecraft:custom"][key]);
+        if (stats.stats?.["minecraft:custom"]?.[key] != null) return num(stats.stats["minecraft:custom"][key]);
+      }
+      return null;
+    };
+    out.kills = pick("minecraft:player_kills", "player_kills", "PLAYER_KILLS", "mob_kills");
+    out.deaths = pick("minecraft:deaths", "deaths", "DEATHS");
+    out.blocksPlaced = pick("minecraft:use_item", "blocks_placed", "PLACE_BLOCK");
+    out.playtimeTicks = pick("minecraft:play_time", "minecraft:play_one_minute", "play_time");
+  } catch (error) { warn("vanilla stats", error); }
+  return out;
+}
+
+async function getInventorySummary(uuid) {
+  const [a, b] = uuidPair(uuid);
+  try {
+    const table = await findTable("databridge%inv%");
+    if (!table) return null;
+    const [rows] = await worldDb.query(
+      `SELECT * FROM ${escapeId(table)} WHERE uuid IN (?, ?) LIMIT 1`,
+      [a, b]
+    );
+    if (!rows[0]) return null;
+    const row = rows[0];
+    const size = [row.inventory_blob, row.armor_blob, row.ender_chest_blob]
+      .filter(Boolean)
+      .reduce((sum, blob) => sum + (Buffer.isBuffer(blob) ? blob.length : String(blob).length), 0);
+    return { hasInventory: size > 0, lastUpdated: row.last_updated || null };
+  } catch (error) {
+    warn("inventory", error);
+    return null;
+  }
+}
+
+function kdRatio(kills, deaths) {
+  const k = num(kills, 0), d = num(deaths, 0);
+  if (d <= 0) return k.toFixed(2);
+  return (k / d).toFixed(2);
+}
+
+/** A belépett játékos saját, teljes profilja. */
+export async function buildProfile(auth) {
+  const name = String(auth.NICKNAME || auth.LOWERCASENICKNAME);
+  const uuid = String(auth.UUID || auth.PREMIUMUUID || "");
+  const [rank, balance, aura, playHours, counters, vanilla, inventory] = await Promise.all([
+    getRank(uuid, name), getBalance(uuid, name), getAuraSkills(uuid), getPlaytimeHours(uuid),
+    getKillsAndDeaths(uuid), getVanillaStats(uuid), getInventorySummary(uuid)
+  ]);
+
+  const kills = counters.kills ?? vanilla.kills;
+  const deaths = counters.deaths ?? vanilla.deaths;
+  let hours = playHours;
+  if (hours == null && vanilla.playtimeTicks != null) hours = Math.round(num(vanilla.playtimeTicks) / 20 / 3600);
+
+  return {
+    name,
+    uuid,
+    rank,
+    skins: skinUrls(uuid, name),
+    registeredAt: auth.REGDATE || null,
+    lastLoginAt: auth.LOGINDATE || null,
+    balance,
+    auraSkills: aura,
+    hoursPlayed: hours,
+    kills: kills ?? null,
+    deaths: deaths ?? null,
+    kd: kdRatio(kills, deaths),
+    xpLevel: vanilla.xpLevel,
+    blocksPlaced: vanilla.blocksPlaced,
+    inventory
+  };
+}
+
+/** Más játékos profilja: csak a nem érzékeny mezők (nincs egyenleg, utolsó belépés, inventory). */
+export function toPublicProfile(profile) {
+  const { name, uuid, rank, skins, registeredAt, hoursPlayed, kills, deaths, kd, xpLevel, blocksPlaced, auraSkills } = profile;
+  return {
+    name, uuid, rank, skins, registeredAt, hoursPlayed, kills, deaths, kd, xpLevel, blocksPlaced,
+    auraSkills: auraSkills ? { totalLevel: auraSkills.totalLevel, maxLevel: auraSkills.maxLevel } : null
+  };
+}
