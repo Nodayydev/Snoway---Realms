@@ -126,9 +126,9 @@
 
       <section class="block story" id="tortenet" aria-labelledby="storyTitle">
         <div class="story__message">
-          <img class="story__avatar" src="https://mc-heads.net/avatar/Nixios/64" alt="" width="48" height="48" loading="lazy">
+          <img class="story__avatar" src="https://mc-heads.net" alt="" width="48" height="48" loading="lazy">
           <div>
-            <p class="story__author">Nixios <span>a Snoway Realms története</span></p>
+            <p class="story__author">Snoway <span>a Snoway Realms története</span></p>
             <h2 class="story__title" id="storyTitle">Újrakezdés!</h2>
             <blockquote class="quote"><p><em>Régi projektem végre a megvalósulás határán van.</em></p></blockquote>
             <p>Szeretném bemutatni nektek a <strong>Snoway – Realms</strong> Minecraft-szerverét!</p>
@@ -177,62 +177,3 @@
               <article class="mini-card">
                 <h3>Regisztráció</h3>
                 <p id="profileRegistered">—</p>
-              </article>
-              <article class="mini-card">
-                <h3>Utolsó belépés</h3>
-                <p id="profileLastLogin">—</p>
-              </article>
-              <article class="mini-card" data-discord hidden>
-                <h3>Discord</h3>
-                <p>Csatlakozz a közösséghez!</p>
-                <a class="btn btn--discord btn--small" data-discord-link href="#" target="_blank" rel="noopener noreferrer">Csatlakozás a Discordhoz</a>
-              </article>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <section class="glow" id="alapito" aria-labelledby="founderTitle">
-      <div class="glow__inner">
-        <img class="glow__avatar" src="https://mc-heads.net/avatar/Nixios/96" alt="" width="72" height="72" loading="lazy">
-        <h2 class="glow__title" id="founderTitle">Alapító: Nixios</h2>
-        <p class="glow__text" data-contact hidden>Levél: <a data-contact-link href="#"></a></p>
-        <div class="glow__actions">
-          <button class="btn btn--ice" type="button" data-copy-ip>Csatlakozom</button>
-          <a class="btn btn--discord" data-discord hidden data-discord-link href="#" target="_blank" rel="noopener noreferrer">Discord</a>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer class="footer">
-    <div class="footer__inner">
-      <p><strong>Snoway Realms</strong> – <span data-address>play.snoway.hu</span></p>
-      <p class="footer__note">A Snoway Realms nem áll kapcsolatban a Mojang AB-vel vagy a Microsofttal.</p>
-    </div>
-  </footer>
-
-  <p class="toast" role="status" aria-live="polite" data-copy-status></p>
-
-  <dialog class="login" id="loginDialog" aria-labelledby="loginTitle">
-    <form class="login__form" id="loginForm" method="dialog" novalidate>
-      <div class="login__head">
-        <h2 id="loginTitle">Játékos belépés</h2>
-        <button class="icon-btn" type="button" id="loginClose" aria-label="Bezárás">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h2v2h2v2h4V4h2V2h2v2h-2v2h-2v4h2v2h2v2h-2v-2h-2v-2H6v2H4v2H2v-2h2v-2h2V6H4V4H2z"/></svg>
-        </button>
-      </div>
-      <p class="login__hint">Ugyanazzal a névvel és jelszóval, amivel a szerveren regisztráltál.</p>
-      <label class="field">Játékosnév
-        <input name="username" autocomplete="username" maxlength="16" spellcheck="false" autocapitalize="off" required>
-      </label>
-      <label class="field">Jelszó
-        <input name="password" type="password" autocomplete="current-password" maxlength="128" required>
-      </label>
-      <button class="btn btn--ice btn--block" type="submit">Belépés</button>
-      <p class="login__message" id="loginMessage" role="alert" aria-live="assertive"></p>
-    </form>
-  </dialog>
-</body>
-</html>
