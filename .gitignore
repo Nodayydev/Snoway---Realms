@@ -1,0 +1,13 @@
+# Titkos adatok – soha ne kerüljenek gitbe
+.env
+.env.*
+!.env.example
+
+# Függőségek, naplók
+node_modules/
+npm-debug.log*
+*.log
+
+# Rendszerfájlok
+.DS_Store
+Thumbs.db

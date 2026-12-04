@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07111d">
+  <meta name="description" content="Snoway Realms – magyar Minecraft-szerver. Extraction világok, dinamikus gazdaság, saját védelmi rendszer.">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Snoway Realms · Minecraft szerver</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preload" href="/fonts/pixelify-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/img/snoway-logo-480.webp" as="image">
+  <link rel="stylesheet" href="/css/site.css">
+  <script src="/js/main.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#fo-tartalom">Ugrás a tartalomra</a>
+
+  <header class="topbar">
+    <nav class="navpill" aria-label="Főmenü">
+      <a class="navpill__brand" href="/" aria-label="Snoway Realms főoldal">
+        <img src="/favicon.svg" alt="" width="28" height="28">
+        <span>Snoway</span>
+      </a>
+      <ul class="navpill__links">
+        <li><a href="#szerver">Szerver</a></li>
+        <li><a href="#tortenet">Történet</a></li>
+        <li><a href="/kezikonyv.html">Kézikönyv</a></li>
+        <li><a href="#alapito">Alapító</a></li>
+      </ul>
+      <button class="btn btn--ice btn--small" id="loginButton" type="button" aria-haspopup="dialog">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h6v2h2v4h-2v2H5V7H3V3h2zm0 10h6v2h2v2H3v-2h2z"/></svg>
+        <span id="loginButtonText">Belépés</span>
+      </button>
+      <button class="navpill__menu" id="menuButton" type="button" aria-label="Menü megnyitása" aria-expanded="false" aria-controls="drawer">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v2H2zm0 4h12v2H2zm0 4h12v2H2z"/></svg>
+      </button>
+    </nav>
+  </header>
+
+  <div class="scrim" id="scrim" hidden></div>
+  <nav class="drawer" id="drawer" aria-label="Mobil menü" hidden>
+    <button class="icon-btn drawer__close" id="drawerClose" type="button" aria-label="Menü bezárása">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h2v2h2v2h4V4h2V2h2v2h-2v2h-2v4h2v2h2v2h-2v-2h-2v-2H6v2H4v2H2v-2h2v-2h2V6H4V4H2z"/></svg>
+    </button>
+    <a href="#szerver">Szerver állapota</a>
+    <a href="#tortenet">A történet</a>
+    <a href="/kezikonyv.html">Játékos kézikönyv</a>
+    <a href="#profil" data-needs-login>Játékos profil</a>
+    <a href="#alapito">Alapító</a>
+  </nav>
+
+  <main id="fo-tartalom">
+    <section class="hero hero--center" aria-labelledby="heroTitle">
+      <canvas class="hero__snow" id="snow" aria-hidden="true"></canvas>
+      <div class="hero__inner">
+        <img class="hero__logo" src="/img/snoway-logo-480.webp" srcset="/img/snoway-logo-480.webp 480w, /img/snoway-logo-960.webp 960w" sizes="(max-width: 760px) 60vw, 300px" width="480" height="461" alt="Snoway Realms logó">
+        <p class="online-pill" aria-live="polite"><span class="dot" id="heroDot"></span><span id="heroOnline">Állapot lekérése…</span></p>
+        <h1 class="hero__title" id="heroTitle">
+          <span class="hero__line">Gyűjts. Menekülj.</span>
+          <span class="hero__line hero__line--ice">Maradj életben.</span>
+        </h1>
+        <p class="hero__lead">Magyar Minecraft-szerver extraction világokkal, kör alakú túlélővilággal, dinamikus gazdasággal és saját védelmi rendszerrel.</p>
+        <div class="hero__actions">
+          <button class="ip-pill" type="button" data-copy-ip aria-label="Szervercím másolása">
+            <span class="ip-pill__address" data-address>play.snoway.hu</span>
+            <span class="ip-pill__icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M5 1h9v9h-2V3H5zM2 5h8v10H2zm2 2v6h4V7z"/></svg></span>
+          </button>
+          <a class="btn btn--ice btn--large" href="/kezikonyv.html">Kézikönyv</a>
+        </div>
+      </div>
+      <div class="hero__ridges" aria-hidden="true"></div>
+    </section>
+
+    <div class="page">
+      <section class="status" id="szerver" aria-labelledby="statusTitle">
+        <div class="section-head">
+          <h2 class="section-title" id="statusTitle">Szerver állapota</h2>
+          <p class="status__time"><time id="date"></time> <time class="status__clock" id="clock"></time></p>
+        </div>
+
+        <div class="bento">
+          <article class="block bento__main">
+            <div class="server-row">
+              <img class="server-row__icon" src="/favicon.svg" alt="" width="56" height="56">
+              <div class="server-row__main">
+                <p class="server-row__name">Snoway Realms</p>
+                <div class="server-row__motd" id="motd"><p>A szerver állapotának lekérése…</p></div>
+              </div>
+              <div class="server-row__side">
+                <p class="server-row__count" id="playerCount">…</p>
+                <span class="signal" id="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+              </div>
+            </div>
+            <div class="big-count">
+              <p class="big-count__number" id="bigCount">–</p>
+              <p class="big-count__label"><span class="dot" id="bigDot"></span> <span id="bigLabel">játékos online most</span></p>
+            </div>
+            <ul class="heads" id="onlineHeads" aria-label="Most online játékosok"></ul>
+            <button class="icon-btn bento__refresh" id="refreshButton" type="button" aria-label="Szerverállapot frissítése">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 1h5v2h2v3h-2V5h-1V3H7zM4 3h3v2H5v1H4v2H2V5h2zm8 5h2v3h-2v2H9v-2h2v-1h1zM2 10h2v1h1v2h4v2H4v-2H2z"/></svg>
+            </button>
+          </article>
+          <article class="block bento__side">
+            <svg class="bento__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h12v9H9v2h3v2H4v-2h3v-2H2zm2 2v5h8V4z"/></svg>
+            <h3>Verzió</h3>
+            <p id="version">—</p>
+          </article>
+          <article class="block bento__side">
+            <svg class="bento__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 1h2v2h2v2h2v2h2v2h-2v2h-2v2H9v2H7v-2H5v-2H3V9H1V7h2V5h2V3h2zm0 4v2H5v2h2v2h2V9h2V7H9V5z"/></svg>
+            <h3>Szoftver</h3>
+            <p id="software">—</p>
+          </article>
+        </div>
+
+        <ol class="join-steps">
+          <li class="block"><strong>Indítsd el a Minecraftot</strong><span id="joinVersion">Java kiadás, a szerver verziójával.</span></li>
+          <li class="block"><strong>Többjátékos → Szerver hozzáadása</strong><span>A név bármi lehet, például Snoway.</span></li>
+          <li class="block"><strong>Szervercím</strong><button class="copy-inline" type="button" data-copy-ip><span data-address>play.snoway.hu</span> <small>másolás</small></button></li>
+        </ol>
+      </section>
+
+      <section class="statement" aria-label="Az extraction világok lényege">
+        <p class="statement__text" id="statement">Belépsz a világba, értékes tárgyakat gyűjtesz, és megpróbálsz biztonságosan kijutni. Amit nem menekítesz ki, azt elveszítheted.</p>
+      </section>
+
+      <section class="block story" id="tortenet" aria-labelledby="storyTitle">
+        <div class="story__message">
+          <img class="story__avatar" src="https://mc-heads.net/avatar/Nixios/64" alt="" width="48" height="48" loading="lazy">
+          <div>
+            <p class="story__author">Nixios <span>a Snoway Realms története</span></p>
+            <h2 class="story__title" id="storyTitle">Újrakezdés!</h2>
+            <blockquote class="quote"><p><em>Régi projektem végre a megvalósulás határán van.</em></p></blockquote>
+            <p>Szeretném bemutatni nektek a <strong>Snoway – Realms</strong> Minecraft-szerverét!</p>
+            <p>2022 óta dolgozom ezen a projekten, hogy végre megvalósíthassam.</p>
+            <p>Szeretnéd megtudni, mi is ez a szerver?</p>
+            <p><button class="spoiler" type="button" aria-expanded="false">Hamarosan többet is megtudhatsz róla!</button></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="block profile" id="profil" aria-labelledby="profileTitle" hidden>
+        <div class="profile__head">
+          <h2 id="profileTitle">Játékosprofil</h2>
+          <button class="btn btn--ghost btn--small" id="logoutButton" type="button">Kilépés</button>
+        </div>
+        <div class="profile__layout">
+          <aside class="profile__character">
+            <div class="profile__model">
+              <img id="profileBody" src="" alt="" width="180" height="432">
+            </div>
+            <div class="profile__who">
+              <img class="profile__avatar" id="profileAvatar" src="" alt="" width="48" height="48">
+              <div>
+                <p class="profile__name" id="profileName">Játékos</p>
+                <p class="rank" id="profileRank">default</p>
+              </div>
+            </div>
+            <ul class="profile__menu" aria-label="Fiók menü">
+              <li aria-current="page">Fiók</li>
+              <li>Rendelések <small>hamarosan</small></li>
+              <li>EC történelem <small>hamarosan</small></li>
+              <li>Jelentkezések <small>hamarosan</small></li>
+              <li>Beállítások <small>hamarosan</small></li>
+              <li>Biztonság <small>hamarosan</small></li>
+              <li>Összekapcsolt fiókok <small>hamarosan</small></li>
+              <li>Discord fiók összekapcsolása <small>hamarosan</small></li>
+            </ul>
+          </aside>
+          <div class="profile__main">
+            <div class="slots" id="stats"></div>
+            <div class="skills" id="skillsBox" hidden>
+              <h3>AuraSkills szintek</h3>
+              <ul class="skills__list" id="skills"></ul>
+            </div>
+            <div class="profile__cards">
+              <article class="mini-card">
+                <h3>Regisztráció</h3>
+                <p id="profileRegistered">—</p>
+              </article>
+              <article class="mini-card">
+                <h3>Utolsó belépés</h3>
+                <p id="profileLastLogin">—</p>
+              </article>
+              <article class="mini-card" data-discord hidden>
+                <h3>Discord</h3>
+                <p>Csatlakozz a közösséghez!</p>
+                <a class="btn btn--discord btn--small" data-discord-link href="#" target="_blank" rel="noopener noreferrer">Csatlakozás a Discordhoz</a>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="glow" id="alapito" aria-labelledby="founderTitle">
+      <div class="glow__inner">
+        <img class="glow__avatar" src="https://mc-heads.net/avatar/Nixios/96" alt="" width="72" height="72" loading="lazy">
+        <h2 class="glow__title" id="founderTitle">Alapító: Nixios</h2>
+        <p class="glow__text" data-contact hidden>Levél: <a data-contact-link href="#"></a></p>
+        <div class="glow__actions">
+          <button class="btn btn--ice" type="button" data-copy-ip>Csatlakozom</button>
+          <a class="btn btn--discord" data-discord hidden data-discord-link href="#" target="_blank" rel="noopener noreferrer">Discord</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer__inner">
+      <p><strong>Snoway Realms</strong> – <span data-address>play.snoway.hu</span></p>
+      <p class="footer__note">A Snoway Realms nem áll kapcsolatban a Mojang AB-vel vagy a Microsofttal.</p>
+    </div>
+  </footer>
+
+  <p class="toast" role="status" aria-live="polite" data-copy-status></p>
+
+  <dialog class="login" id="loginDialog" aria-labelledby="loginTitle">
+    <form class="login__form" id="loginForm" method="dialog" novalidate>
+      <div class="login__head">
+        <h2 id="loginTitle">Játékos belépés</h2>
+        <button class="icon-btn" type="button" id="loginClose" aria-label="Bezárás">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h2v2h2v2h4V4h2V2h2v2h-2v2h-2v4h2v2h2v2h-2v-2h-2v-2H6v2H4v2H2v-2h2v-2h2V6H4V4H2z"/></svg>
+        </button>
+      </div>
+      <p class="login__hint">Ugyanazzal a névvel és jelszóval, amivel a szerveren regisztráltál.</p>
+      <label class="field">Játékosnév
+        <input name="username" autocomplete="username" maxlength="16" spellcheck="false" autocapitalize="off" required>
+      </label>
+      <label class="field">Jelszó
+        <input name="password" type="password" autocomplete="current-password" maxlength="128" required>
+      </label>
+      <button class="btn btn--ice btn--block" type="submit">Belépés</button>
+      <p class="login__message" id="loginMessage" role="alert" aria-live="assertive"></p>
+    </form>
+  </dialog>
+</body>
+</html>
