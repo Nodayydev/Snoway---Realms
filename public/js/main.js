@@ -33,8 +33,38 @@
     red: "#ff5555", light_purple: "#ff55ff", yellow: "#ffff55", white: "#ffffff"
   };
 
+  const LEGACY_CODE_TO_MM = {
+    "0": "<black>", "1": "<dark_blue>", "2": "<dark_green>", "3": "<dark_aqua>",
+    "4": "<dark_red>", "5": "<dark_purple>", "6": "<gold>", "7": "<gray>",
+    "8": "<dark_gray>", "9": "<blue>", "a": "<green>", "b": "<aqua>",
+    "c": "<red>", "d": "<light_purple>", "e": "<yellow>", "f": "<white>",
+    "l": "<bold>", "m": "<strikethrough>", "n": "<underlined>", "o": "<italic>",
+    "r": "<reset>"
+  };
+
+  function legacyToMiniMessage(input) {
+    let text = String(input || "");
+    // Bungee/Paper RGB hex: §x§R§R§G§G§B§B or &x&R&R&G&G&B&B
+    text = text.replace(/[§&]x(?:[§&]([0-9a-f])){6}/gi, match => {
+      const hex = match.replace(/[§&]x/i, "").replace(/[§&]/g, "");
+      return `<#${hex}>`;
+    });
+    // Spigot/Essentials hex: &#RRGGBB or §#RRGGBB
+    text = text.replace(/[§&]#([0-9a-f]{6})/gi, "<#$1>");
+    // Standard legacy color/format codes: §a, &l, §r, etc. (ignore §k obfuscated)
+    text = text.replace(/[§&]([0-9a-fk-or])/gi, (_, code) => {
+      const lower = code.toLowerCase();
+      if (lower === "k") return "";
+      return LEGACY_CODE_TO_MM[lower] || "";
+    });
+    return text;
+  }
+
   function parseHexColor(hex) {
-    const clean = String(hex || "").replace(/^#/, "").trim();
+    let clean = String(hex || "").replace(/^#/, "").trim();
+    if (/^[0-9a-f]{3}$/i.test(clean)) {
+      clean = clean.split("").map(c => c + c).join("");
+    }
     if (!/^[0-9a-f]{6}$/i.test(clean)) return null;
     return [
       parseInt(clean.slice(0, 2), 16),
@@ -50,12 +80,14 @@
     return `rgb(${r}, ${g}, ${b})`;
   }
 
-  function renderMiniMessageInto(targetEl, rawText, fallbackText = "default") {
+  function renderMiniMessageInto(targetEl, rawText, fallbackText = "default", { preserveWhitespace = false } = {}) {
     if (!targetEl) return;
-    const raw = String(rawText || "").trim();
+    const normalized = legacyToMiniMessage(rawText);
+    const raw = preserveWhitespace ? normalized.replace(/[
+]+$/g, "") : normalized.trim();
     targetEl.replaceChildren();
     if (!raw) {
-      targetEl.textContent = fallbackText;
+      if (fallbackText) targetEl.textContent = fallbackText;
       return;
     }
     if (!raw.includes("<") && !raw.includes(">")) {
@@ -72,8 +104,12 @@
       if (tok.startsWith("<") && tok.endsWith(">")) {
         const inner = tok.slice(1, -1).trim();
         const lower = inner.toLowerCase();
-        if (lower === "/gradient" || lower === "reset" || lower === "/reset") {
+        if (lower === "reset" || lower === "/reset") {
           activeGradient = null; activeColor = null; bold = false; italic = false; underline = false; strike = false;
+        } else if (lower === "/gradient" || lower === "/rainbow") {
+          activeGradient = null;
+        } else if (lower === "/color" || lower === "/colour" || lower === "/c" || lower.startsWith("/#") || (lower.startsWith("/") && MM_NAMED_COLORS[lower.slice(1)])) {
+          activeColor = null;
         } else if (lower.startsWith("gradient:")) {
           const stops = inner.slice("gradient:".length).split(":").map(s => parseHexColor(s.trim())).filter(Boolean);
           if (stops.length >= 2) { activeGradient = { stops }; activeColor = null; }
@@ -88,7 +124,12 @@
         else if (lower === "/u" || lower === "/underlined") underline = false;
         else if (lower === "st" || lower === "strikethrough") strike = true;
         else if (lower === "/st" || lower === "/strikethrough") strike = false;
-        else if (lower.startsWith("#")) {
+        else if (lower.startsWith("color:") || lower.startsWith("colour:") || lower.startsWith("c:")) {
+          const val = lower.split(":")[1]?.trim() || "";
+          const rgb = parseHexColor(val);
+          if (rgb) { activeColor = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`; activeGradient = null; }
+          else if (MM_NAMED_COLORS[val]) { activeColor = MM_NAMED_COLORS[val]; activeGradient = null; }
+        } else if (lower.startsWith("#")) {
           const rgb = parseHexColor(lower);
           if (rgb) { activeColor = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`; activeGradient = null; }
         } else if (MM_NAMED_COLORS[lower]) {
@@ -102,7 +143,7 @@
     }
 
     if (!styledChars.length) {
-      targetEl.textContent = fallbackText;
+      if (fallbackText) targetEl.textContent = fallbackText;
       return;
     }
 
@@ -305,17 +346,69 @@
     }
   }
 
-  const navLinks = $("#navLinks"), menuButton = $("#menuButton");
-  function setMenuVisible(visible) {
-    if (!navLinks || !menuButton) return;
-    navLinks.classList.toggle("is-collapsed", !visible);
-    menuButton.setAttribute("aria-expanded", String(visible));
-    menuButton.setAttribute("aria-label", visible ? "Menü elrejtése" : "Menü megjelenítése");
+  const navLinks = $("#navLinks"), menuButton = $("#menuButton"), navBubble = $("#navBubble");
+  const mobileNavMq = window.matchMedia("(max-width: 760px)");
+
+  function closeNavBubble() {
+    if (!navBubble) return;
+    navBubble.hidden = true;
+    if (mobileNavMq.matches && menuButton) {
+      menuButton.setAttribute("aria-expanded", "false");
+      menuButton.setAttribute("aria-label", "Menü megnyitása");
+    }
   }
-  menuButton?.addEventListener("click", () => {
-    const isCurrentlyVisible = !navLinks.classList.contains("is-collapsed");
-    setMenuVisible(!isCurrentlyVisible);
+
+  function syncMenuMode() {
+    if (!navLinks || !menuButton) return;
+    if (mobileNavMq.matches) {
+      closeNavBubble();
+      menuButton.setAttribute("aria-controls", "navBubble");
+    } else {
+      closeNavBubble();
+      const visible = !navLinks.classList.contains("is-collapsed");
+      menuButton.setAttribute("aria-controls", "navLinks");
+      menuButton.setAttribute("aria-expanded", String(visible));
+      menuButton.setAttribute("aria-label", visible ? "Menü elrejtése" : "Menü megjelenítése");
+    }
+  }
+
+  menuButton?.addEventListener("click", event => {
+    event.stopPropagation();
+    if (mobileNavMq.matches) {
+      if (!navBubble) return;
+      const willOpen = navBubble.hidden;
+      navBubble.hidden = !willOpen;
+      menuButton.setAttribute("aria-expanded", String(willOpen));
+      menuButton.setAttribute("aria-label", willOpen ? "Menü bezárása" : "Menü megnyitása");
+    } else if (navLinks) {
+      const willShow = navLinks.classList.contains("is-collapsed");
+      navLinks.classList.toggle("is-collapsed", !willShow);
+      menuButton.setAttribute("aria-expanded", String(willShow));
+      menuButton.setAttribute("aria-label", willShow ? "Menü elrejtése" : "Menü megjelenítése");
+    }
   });
+
+  navBubble?.addEventListener("click", event => {
+    if (event.target.closest("a")) closeNavBubble();
+  });
+
+  document.addEventListener("click", event => {
+    if (navBubble && !navBubble.hidden && !navBubble.contains(event.target) && !menuButton?.contains(event.target)) {
+      closeNavBubble();
+    }
+  });
+
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && navBubble && !navBubble.hidden) {
+      closeNavBubble();
+      menuButton?.focus();
+    }
+  });
+
+  if (typeof mobileNavMq.addEventListener === "function") {
+    mobileNavMq.addEventListener("change", syncMenuMode);
+  }
+  syncMenuMode();
 
   const clockFormat = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const dateFormat = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", year: "numeric", month: "long", day: "numeric", weekday: "long" });
@@ -345,11 +438,10 @@
     list.replaceChildren(...items);
   }
 
-  function setOnlineState(online, text, bigNumber, bigLabel) {
-    ["#signal", "#heroDot", "#bigDot"].forEach(sel => $(sel).classList.toggle("is-online", online));
-    $("#heroOnline").textContent = text;
-    $("#bigCount").textContent = bigNumber;
-    $("#bigLabel").textContent = bigLabel;
+  function setOnlineState(online, text) {
+    ["#signal", "#heroDot"].forEach(sel => $(sel)?.classList.toggle("is-online", online));
+    const heroOnline = $("#heroOnline");
+    if (heroOnline) heroOnline.textContent = text;
   }
 
   async function refreshServer() {
@@ -360,23 +452,39 @@
       const players = data.players || {};
       const current = Number(players.online) || 0;
       if (online) {
-        setOnlineState(true, `${nf.format(current)} játékos online`, nf.format(current),
-          players.max ? `játékos online most, ${nf.format(players.max)} hely van` : "játékos online most");
+        setOnlineState(true, `${nf.format(current)} játékos online`);
         count.textContent = `${nf.format(current)} / ${nf.format(players.max || 0)}`;
       } else {
-        setOnlineState(false, "A szerver most offline", "0", "a szerver most offline");
+        setOnlineState(false, "A szerver most offline");
         count.textContent = "Offline";
       }
       $("#version").textContent = data.version || "—";
       $("#software").textContent = data.software || "—";
-      const rawLines = Array.isArray(data.motd?.clean) && data.motd.clean.length
-        ? data.motd.clean
-        : (Array.isArray(data.motd?.raw) ? data.motd.raw.map(s => String(s).replace(/§[0-9a-fk-or]/gi, "")) : []);
-      const lines = rawLines.map(s => String(s).trim()).filter(Boolean);
-      $("#motd").replaceChildren(...(lines.length ? lines : [online ? "" : "A szerver most nem érhető el."]).filter(Boolean).map(line => el("p", "", line)));
+      const sourceLines = Array.isArray(data.motd?.raw) && data.motd.raw.length
+        ? data.motd.raw
+        : (Array.isArray(data.motd?.clean) ? data.motd.clean : []);
+      const expandedLines = sourceLines
+        .flatMap(entry => String(entry ?? "").split(/?
+/))
+        .map(line => line.replace(/\s+$/g, ""));
+      const nonEmptyLines = expandedLines.filter(line => line.length > 0);
+      const motdBox = $("#motd");
+      if (nonEmptyLines.length) {
+        motdBox.replaceChildren(...expandedLines.map(line => {
+          const p = el("p", "server-row__motd-line");
+          if (line.length > 0) {
+            renderMiniMessageInto(p, line, "", { preserveWhitespace: true });
+          } else {
+            p.textContent = " ";
+          }
+          return p;
+        }));
+      } else {
+        motdBox.replaceChildren(...(online ? [] : [el("p", "", "A szerver most nem érhető el.")]));
+      }
       renderHeads(Array.isArray(players.sample) ? players.sample : [], current);
     } catch (error) {
-      setOnlineState(false, "Állapot ismeretlen", "–", "az állapot most nem kérhető le");
+      setOnlineState(false, "Állapot ismeretlen");
       count.textContent = "Nem elérhető";
       $("#motd").replaceChildren(el("p", "", error.message || "Nem sikerült lekérni a szerver állapotát."));
     }
