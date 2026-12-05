@@ -1,3 +1,4 @@
+import zlib from "node:zlib";
 import { config } from "./config.js";
 import { economyDb, loginDb, worldDb, escapeId } from "./db.js";
 
@@ -15,12 +16,9 @@ function nullableNum(value) {
 }
 
 function uuidPair(uuid) {
-  const raw = String(uuid || "").trim().toLowerCase();
-  const clean = raw.replace(/-/g, "");
-  const dashed = clean.length === 32
-    ? `${clean.slice(0, 8)}-${clean.slice(8, 12)}-${clean.slice(12, 16)}-${clean.slice(16, 20)}-${clean.slice(20)}`
-    : raw;
-  return [dashed || raw || clean, clean || raw];
+  const raw = String(uuid || "");
+  const clean = raw.replace(/-/g, "").toLowerCase();
+  return [raw || clean, clean || raw];
 }
 
 function warn(scope, error) {
@@ -191,7 +189,8 @@ function stripMiniMessageTags(str) {
 }
 
 async function getRank(uuid, username) {
-  const [, clean] = uuidPair(uuid);
+  const [a, b] = uuidPair(uuid);
+  const [, clean] = [a, b];
   const nameLower = String(username || "").toLowerCase();
   let group = "default";
   let prefix = "";
@@ -293,24 +292,22 @@ async function getRank(uuid, username) {
 }
 
 async function getBalance(uuid, name) {
-  const [dashed, clean] = uuidPair(uuid);
-  for (const pool of [worldDb, loginDb]) {
-    try {
-      const [rows] = await pool.query(
-        "SELECT value AS balance FROM ajlb_vault_eco_balance WHERE REPLACE(LOWER(id), '-', '') = ? OR id IN (?, ?) LIMIT 1",
-        [clean, dashed, clean]
-      );
-      if (rows[0]?.balance != null) return Math.round(num(rows[0].balance, 0) * 100) / 100;
-    } catch { /* Keresés a másik adatbázisban / táblában */ }
-  }
+  const [a, b] = uuidPair(uuid);
+  try {
+    const [rows] = await worldDb.query(
+      "SELECT value AS balance FROM ajlb_vault_eco_balance WHERE id IN (?, ?) LIMIT 1",
+      [a, b]
+    );
+    if (rows[0]) return num(rows[0].balance, 0);
+  } catch { /* A tábla eltérhet, próbáljuk a konfigurált economy táblát. */ }
 
   try {
     const balanceCol = escapeId(t.economyBalanceCol);
     const table = escapeId(t.economy);
     const [rows] = t.economyNameCol
       ? await economyDb.query(`SELECT ${balanceCol} AS balance FROM ${table} WHERE ${escapeId(t.economyNameCol)} = ? LIMIT 1`, [name])
-      : await economyDb.query(`SELECT ${balanceCol} AS balance FROM ${table} WHERE ${escapeId(t.economyUuidCol)} IN (?, ?) LIMIT 1`, [dashed, clean]);
-    return rows[0]?.balance != null ? Math.round(num(rows[0].balance, 0) * 100) / 100 : null;
+      : await economyDb.query(`SELECT ${balanceCol} AS balance FROM ${table} WHERE ${escapeId(t.economyUuidCol)} IN (?, ?) LIMIT 1`, [a, b]);
+    return rows[0] ? num(rows[0].balance, 0) : null;
   } catch (error) {
     warn("economy", error);
     return null;
@@ -393,52 +390,35 @@ async function getKillsAndDeaths(uuid) {
 }
 
 const tableCache = new Map();
-async function findTableInPool(pool, label, pattern) {
-  const key = `${label}:${pattern}`;
-  if (tableCache.has(key)) return tableCache.get(key);
-  try {
-    const [tables] = await pool.query("SHOW TABLES LIKE ?", [pattern]);
-    const name = tables[0] ? String(Object.values(tables[0])[0]) : null;
-    tableCache.set(key, name);
-    return name;
-  } catch {
-    tableCache.set(key, null);
-    return null;
-  }
+async function findTable(pattern) {
+  if (tableCache.has(pattern)) return tableCache.get(pattern);
+  const [tables] = await worldDb.query("SHOW TABLES LIKE ?", [pattern]);
+  const name = tables[0] ? String(Object.values(tables[0])[0]) : null;
+  tableCache.set(pattern, name);
+  return name;
 }
 
 async function getMineBlockPlaced(uuid, username) {
-  const [dashed, clean] = uuidPair(uuid);
-  const nameLower = String(username || "").toLowerCase();
-
-  for (const [pool, label] of [[worldDb, "world"], [loginDb, "login"]]) {
-    try {
-      const [rows] = await pool.query(
-        "SELECT COUNT(*) AS total FROM mb_blocks WHERE REPLACE(LOWER(owner), '-', '') = ? OR owner IN (?, ?) OR LOWER(owner) = ?",
-        [clean, dashed, clean, nameLower]
-      );
-      if (rows[0]?.total != null) return num(rows[0].total, 0);
-    } catch { /* Ha nem mb_blocks, próbáljuk a dinamikus keresést */ }
-  }
-
+  const [a, b] = uuidPair(uuid);
+  const [, clean] = [a, b];
   try {
-    const table = await findTableInPool(worldDb, "world", "%mineblock%");
+    const table = await findTable("%mineblock%");
     if (!table) return null;
     const [cols] = await worldDb.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
     const colNames = cols.map(c => String(c.Field).toLowerCase());
 
     const whereParts = [];
     const params = [];
-    for (const uuidCol of ["uuid", "player_uuid", "owner_uuid", "creator_uuid", "owner", "id"]) {
+    for (const uuidCol of ["uuid", "player_uuid", "owner_uuid", "creator_uuid", "id"]) {
       if (colNames.includes(uuidCol)) {
-        whereParts.push(`REPLACE(LOWER(${escapeId(uuidCol)}), '-', '') = ?`);
-        params.push(clean);
+        whereParts.push(`REPLACE(LOWER(${escapeId(uuidCol)}), '-', '') IN (?, ?)`);
+        params.push(clean, clean);
       }
     }
     for (const nameCol of ["username", "player_name", "nickname", "owner", "player"]) {
       if (colNames.includes(nameCol)) {
         whereParts.push(`LOWER(${escapeId(nameCol)}) = ?`);
-        params.push(nameLower);
+        params.push(username.toLowerCase());
       }
     }
     if (!whereParts.length) return null;
@@ -467,65 +447,296 @@ async function getMineBlockPlaced(uuid, username) {
 
 async function getVanillaStats(uuid) {
   const out = { kills: null, deaths: null, blocksPlaced: null, playtimeTicks: null, xpLevel: null };
-  const [dashed, clean] = uuidPair(uuid);
+  const [a, b] = uuidPair(uuid);
+  try {
+    const table = await findTable("databridge%stat%");
+    if (!table) return out;
+    const [rows] = await worldDb.query(`SELECT * FROM ${escapeId(table)} WHERE uuid IN (?, ?) LIMIT 1`, [a, b]);
+    if (!rows[0]) return out;
+    const row = rows[0];
+    out.xpLevel = nullableNum(row.xp_level);
 
-  for (const [pool, label] of [[loginDb, "login"], [worldDb, "world"]]) {
-    try {
-      const table = await findTableInPool(pool, label, "databridge%stat%");
-      if (!table) continue;
-      const [rows] = await pool.query(
-        `SELECT * FROM ${escapeId(table)} WHERE REPLACE(LOWER(uuid), '-', '') = ? OR uuid IN (?, ?) LIMIT 1`,
-        [clean, dashed, clean]
-      );
-      if (!rows[0]) continue;
-      const row = rows[0];
-      out.xpLevel = nullableNum(row.xp_level);
+    let stats = row.vanilla_stats_json;
+    if (typeof stats === "string") { try { stats = JSON.parse(stats); } catch { stats = null; } }
+    if (!stats || typeof stats !== "object") return out;
 
-      let stats = row.vanilla_stats_json;
-      if (typeof stats === "string") { try { stats = JSON.parse(stats); } catch { stats = null; } }
-      if (stats && typeof stats === "object") {
-        const pick = (...keys) => {
-          for (const key of keys) {
-            if (stats[key] != null) return num(stats[key]);
-            if (stats["minecraft:custom"]?.[key] != null) return num(stats["minecraft:custom"][key]);
-            if (stats.stats?.["minecraft:custom"]?.[key] != null) return num(stats.stats["minecraft:custom"][key]);
-          }
-          return null;
-        };
-        out.kills = pick("minecraft:player_kills", "player_kills", "PLAYER_KILLS", "mob_kills");
-        out.deaths = pick("minecraft:deaths", "deaths", "DEATHS");
-        out.blocksPlaced = pick("minecraft:use_item", "blocks_placed", "PLACE_BLOCK");
-        out.playtimeTicks = pick("minecraft:play_time", "minecraft:play_one_minute", "play_time");
+    const pick = (...keys) => {
+      for (const key of keys) {
+        if (stats[key] != null) return num(stats[key]);
+        if (stats["minecraft:custom"]?.[key] != null) return num(stats["minecraft:custom"][key]);
+        if (stats.stats?.["minecraft:custom"]?.[key] != null) return num(stats.stats["minecraft:custom"][key]);
       }
-      return out;
-    } catch (error) {
-      warn(`vanilla stats (${label})`, error);
-    }
-  }
+      return null;
+    };
+    out.kills = pick("minecraft:player_kills", "player_kills", "PLAYER_KILLS", "mob_kills");
+    out.deaths = pick("minecraft:deaths", "deaths", "DEATHS");
+    out.blocksPlaced = pick("minecraft:use_item", "blocks_placed", "PLACE_BLOCK");
+    out.playtimeTicks = pick("minecraft:play_time", "minecraft:play_one_minute", "play_time");
+  } catch (error) { warn("vanilla stats", error); }
   return out;
 }
 
-async function getInventorySummary(uuid) {
-  const [dashed, clean] = uuidPair(uuid);
-  for (const [pool, label] of [[loginDb, "login"], [worldDb, "world"]]) {
-    try {
-      const table = await findTableInPool(pool, label, "databridge%inv%");
-      if (!table) continue;
-      const [rows] = await pool.query(
-        `SELECT * FROM ${escapeId(table)} WHERE REPLACE(LOWER(uuid), '-', '') = ? OR uuid IN (?, ?) LIMIT 1`,
-        [clean, dashed, clean]
-      );
-      if (!rows[0]) continue;
-      const row = rows[0];
-      const size = [row.inventory_blob, row.armor_blob, row.ender_chest_blob]
-        .filter(Boolean)
-        .reduce((sum, blob) => sum + (Buffer.isBuffer(blob) ? blob.length : String(blob).length), 0);
-      return { hasInventory: size > 0, lastUpdated: row.last_updated || null };
-    } catch (error) {
-      warn(`inventory (${label})`, error);
+/* ===== DataBridge ItemStack NBT (Base64 + GZIP) dekódoló ===== */
+
+function parseNbtBuffer(buf) {
+  let offset = 0;
+
+  function readByte() {
+    if (offset + 1 > buf.length) throw new Error("EOF");
+    const v = buf.readInt8(offset);
+    offset += 1;
+    return v;
+  }
+  function readUShort() {
+    if (offset + 2 > buf.length) throw new Error("EOF");
+    const v = buf.readUInt16BE(offset);
+    offset += 2;
+    return v;
+  }
+  function readShort() {
+    if (offset + 2 > buf.length) throw new Error("EOF");
+    const v = buf.readInt16BE(offset);
+    offset += 2;
+    return v;
+  }
+  function readInt() {
+    if (offset + 4 > buf.length) throw new Error("EOF");
+    const v = buf.readInt32BE(offset);
+    offset += 4;
+    return v;
+  }
+  function readLong() {
+    if (offset + 8 > buf.length) throw new Error("EOF");
+    const v = buf.readBigInt64BE(offset);
+    offset += 8;
+    return Number(v);
+  }
+  function readFloat() {
+    if (offset + 4 > buf.length) throw new Error("EOF");
+    const v = buf.readFloatBE(offset);
+    offset += 4;
+    return v;
+  }
+  function readDouble() {
+    if (offset + 8 > buf.length) throw new Error("EOF");
+    const v = buf.readDoubleBE(offset);
+    offset += 8;
+    return v;
+  }
+  function readString() {
+    const len = readUShort();
+    if (offset + len > buf.length) throw new Error("EOF");
+    const str = buf.toString("utf8", offset, offset + len);
+    offset += len;
+    return str;
+  }
+
+  function readPayload(typeId, depth = 0) {
+    if (depth > 24) throw new Error("NBT max depth");
+    switch (typeId) {
+      case 0: return null;
+      case 1: return readByte();
+      case 2: return readShort();
+      case 3: return readInt();
+      case 4: return readLong();
+      case 5: return readFloat();
+      case 6: return readDouble();
+      case 7: {
+        const len = readInt();
+        if (len < 0 || offset + len > buf.length) throw new Error("Invalid byte array");
+        offset += len;
+        return null;
+      }
+      case 8: return readString();
+      case 9: {
+        const elemType = readByte();
+        const len = readInt();
+        if (len < 0 || len > 10000) throw new Error("Invalid list");
+        const arr = [];
+        for (let i = 0; i < len; i++) {
+          arr.push(readPayload(elemType, depth + 1));
+        }
+        return arr;
+      }
+      case 10: {
+        const obj = {};
+        while (offset < buf.length) {
+          const tagType = readByte();
+          if (tagType === 0) break;
+          const name = readString();
+          obj[name] = readPayload(tagType, depth + 1);
+        }
+        return obj;
+      }
+      case 11: {
+        const len = readInt();
+        if (len < 0 || offset + len * 4 > buf.length) throw new Error("Invalid int array");
+        const arr = [];
+        for (let i = 0; i < len; i++) arr.push(readInt());
+        return arr;
+      }
+      case 12: {
+        const len = readInt();
+        if (len < 0 || offset + len * 8 > buf.length) throw new Error("Invalid long array");
+        offset += len * 8;
+        return null;
+      }
+      default:
+        throw new Error(`Unknown NBT tag ${typeId}`);
     }
   }
+
+  const rootType = readByte();
+  if (rootType !== 10) return null;
+  readString();
+  return readPayload(10, 0);
+}
+
+function extractTextComponent(raw) {
+  if (!raw) return null;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if ((trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
+      try {
+        return extractTextComponent(JSON.parse(trimmed));
+      } catch {
+        return stripMiniMessageTags(trimmed);
+      }
+    }
+    return stripMiniMessageTags(trimmed);
+  }
+  if (Array.isArray(raw)) {
+    return raw.map(extractTextComponent).filter(Boolean).join("");
+  }
+  if (typeof raw === "object") {
+    const own = typeof raw.text === "string" ? raw.text : "";
+    const extra = Array.isArray(raw.extra) ? raw.extra.map(extractTextComponent).filter(Boolean).join("") : "";
+    return stripMiniMessageTags(own + extra) || null;
+  }
   return null;
+}
+
+function decodeDataBridgeItemSlot(entry) {
+  if (!entry) return null;
+  let obj = entry;
+  if (typeof obj === "string") {
+    try {
+      obj = JSON.parse(obj);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== "object") return null;
+
+  if (obj.material || obj.type) {
+    const id = String(obj.material || obj.type).toLowerCase().replace(/^minecraft:/, "");
+    if (!id || id === "air") return null;
+    return {
+      id,
+      count: Math.max(1, num(obj.amount ?? obj.count, 1)),
+      displayName: obj.displayName ? stripMiniMessageTags(obj.displayName) : null,
+      enchanted: Boolean(obj.enchantments && Object.keys(obj.enchantments).length > 0)
+    };
+  }
+
+  const b64 = obj.itemAsBase64 || obj.base64 || obj.item;
+  if (!b64 || typeof b64 !== "string") return null;
+
+  try {
+    let rawBuf = Buffer.from(b64, "base64");
+    if (rawBuf.length >= 2 && rawBuf[0] === 0x1f && rawBuf[1] === 0x8b) {
+      rawBuf = zlib.gunzipSync(rawBuf);
+    }
+    const nbt = parseNbtBuffer(rawBuf);
+    if (!nbt || typeof nbt !== "object") return null;
+
+    const rawId = String(nbt.id || nbt.Id || nbt.type || "").toLowerCase().replace(/^minecraft:/, "");
+    if (!rawId || rawId === "air") return null;
+
+    const count = Math.max(1, num(nbt.count ?? nbt.Count ?? nbt.amount, 1));
+    const components = nbt.components && typeof nbt.components === "object" ? nbt.components : {};
+    const tag = nbt.tag && typeof nbt.tag === "object" ? nbt.tag : {};
+
+    const customNameRaw =
+      components["minecraft:custom_name"] ||
+      components["minecraft:item_name"] ||
+      tag.display?.Name ||
+      null;
+    const displayName = extractTextComponent(customNameRaw);
+
+    const hasEnchants = Boolean(
+      (components["minecraft:enchantments"] && Object.keys(components["minecraft:enchantments"]).length > 0) ||
+      (components["minecraft:stored_enchantments"] && Object.keys(components["minecraft:stored_enchantments"]).length > 0) ||
+      (Array.isArray(tag.Enchantments) && tag.Enchantments.length > 0) ||
+      (Array.isArray(tag.StoredEnchantments) && tag.StoredEnchantments.length > 0) ||
+      components["minecraft:enchantment_glint_override"] === 1
+    );
+
+    return {
+      id: rawId,
+      count,
+      displayName: displayName || null,
+      enchanted: hasEnchants
+    };
+  } catch {
+    return null;
+  }
+}
+
+function parseDataBridgeBlobArray(blob, expectedLength) {
+  const empty = Array.from({ length: expectedLength }, () => null);
+  if (!blob) return empty;
+  try {
+    const text = Buffer.isBuffer(blob) ? blob.toString("utf8") : String(blob);
+    const parsed = JSON.parse(text);
+    if (!Array.isArray(parsed)) return empty;
+    return Array.from({ length: expectedLength }, (_, idx) => decodeDataBridgeItemSlot(parsed[idx]));
+  } catch {
+    return empty;
+  }
+}
+
+async function getInventoryDetails(uuid) {
+  const [a, b] = uuidPair(uuid);
+  const [, clean] = [a, b];
+  try {
+    const table = await findTable("databridge%inv%");
+    if (!table) return null;
+    const [rows] = await worldDb.query(
+      `SELECT * FROM ${escapeId(table)} WHERE REPLACE(LOWER(uuid), '-', '') = ? LIMIT 1`,
+      [clean]
+    );
+    if (!rows[0]) return null;
+    const row = rows[0];
+
+    const slots = parseDataBridgeBlobArray(row.inventory_blob, 36);
+    const armor = parseDataBridgeBlobArray(row.armor_blob, 4);
+    const offhand = row.offhand_blob ? decodeDataBridgeItemSlot(
+      (() => {
+        try {
+          const txt = Buffer.isBuffer(row.offhand_blob) ? row.offhand_blob.toString("utf8") : String(row.offhand_blob);
+          const p = JSON.parse(txt);
+          return Array.isArray(p) ? p[0] : p;
+        } catch {
+          return null;
+        }
+      })()
+    ) : null;
+
+    const nonEmptyCount = [...slots, ...armor, offhand].filter(Boolean).length;
+
+    return {
+      hasInventory: nonEmptyCount > 0,
+      itemCount: nonEmptyCount,
+      slots,
+      armor,
+      offhand,
+      lastUpdated: row.last_updated || null
+    };
+  } catch (error) {
+    warn("inventory", error);
+    return null;
+  }
 }
 
 function kdRatio(kills, deaths) {
@@ -546,7 +757,7 @@ export async function buildProfile(auth) {
     getKillsAndDeaths(uuid),
     getMineBlockPlaced(uuid, name),
     getVanillaStats(uuid),
-    getInventorySummary(uuid)
+    getInventoryDetails(uuid)
   ]);
 
   const kills = counters.kills ?? vanilla.kills;
@@ -581,10 +792,27 @@ export async function buildProfile(auth) {
 }
 
 export function toPublicProfile(profile) {
-  const { name, uuid, rank, rankGroup, rankRaw, skins, registeredAt, lastLoginAt, balance, hoursPlayed, kills, deaths, kd, xpLevel, blocksPlaced, inventory, auraSkills } = profile;
+  const {
+    name, uuid, rank, rankGroup, rankRaw, skins,
+    registeredAt, lastLoginAt, hoursPlayed, kills, deaths, kd, xpLevel, blocksPlaced, auraSkills, inventory
+  } = profile;
   return {
-    name, uuid, rank, rankGroup, rankRaw, skins, registeredAt, lastLoginAt, balance, hoursPlayed, kills, deaths, kd, xpLevel, blocksPlaced, inventory,
-    auraSkills: auraSkills ? { totalLevel: auraSkills.totalLevel, maxLevel: auraSkills.maxLevel } : null
+    name,
+    uuid,
+    rank,
+    rankGroup,
+    rankRaw,
+    skins,
+    registeredAt,
+    lastLoginAt,
+    hoursPlayed,
+    kills,
+    deaths,
+    kd,
+    xpLevel,
+    blocksPlaced,
+    auraSkills: auraSkills ? { totalLevel: auraSkills.totalLevel, maxLevel: auraSkills.maxLevel } : null,
+    inventory
   };
 }
 
@@ -594,7 +822,7 @@ export async function findPlayerRecordByName(username) {
   const lower = cleanName.toLowerCase();
 
   try {
-    const authTable = escapeId(t.auth || "AUTH");
+    const authTable = escapeId(t.auth || "LIMBOAUTH");
     const [cols] = await loginDb.query(`SHOW COLUMNS FROM ${authTable}`);
     const colNames = cols.map(c => String(c.Field).toLowerCase());
     const nameCol = ["lowercasenickname", "nickname", "username", "realname", "name"].find(c => colNames.includes(c));
