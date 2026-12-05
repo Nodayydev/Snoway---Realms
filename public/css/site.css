@@ -347,20 +347,20 @@ button.navpill__brand,
 .hero {
   position: relative;
   margin-top: -78px;
-  min-height: 740px;
+  min-height: 480px;
   transform: translateZ(0);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 148px 20px 150px;
+  padding: 120px 16px 76px;
   overflow: hidden;
   background-color: #07111d;
   background-image:
-    linear-gradient(180deg, rgba(7, 17, 29, 0.06) 0%, rgba(17, 35, 60, 0.0) 76%, rgba(21, 43, 73, 0.85) 94%, #152b49 100%),
+    linear-gradient(180deg, rgba(7, 17, 29, 0.04) 0%, rgba(17, 35, 60, 0.0) 78%, rgba(21, 43, 73, 0.88) 95%, #152b49 100%),
     url("/img/ridges.svg");
-  background-position: center bottom, center calc(100% + 28px);
-  background-size: 100% 100%, cover;
+  background-position: center bottom, center bottom;
+  background-size: 100% 100%, 100% auto;
   background-repeat: no-repeat;
 }
 
