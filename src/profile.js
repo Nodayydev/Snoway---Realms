@@ -57,7 +57,7 @@ async function collectAllPlayerUuids(initialUuids, username) {
   if (!lower) return [...collected];
 
   try {
-    const authTable = escapeId(t.auth || "LIMBOAUTH");
+    const authTable = escapeId(t.auth || "AUTH");
     const [cols] = await loginDb.query(`SHOW COLUMNS FROM ${authTable}`);
     const colNames = cols.map(c => String(c.Field).toLowerCase());
     const nameCol = ["lowercasenickname", "nickname", "username", "realname", "name"].find(c => colNames.includes(c));
@@ -407,34 +407,38 @@ async function getBalance(uuids, name) {
     warn("economy", error);
   }
 
-  // Auto-discover economy table in economyDb if configured table missed
-  try {
-    const [tables] = await economyDb.query("SHOW TABLES");
-    for (const tblRow of tables || []) {
-      const tblName = String(Object.values(tblRow)[0]);
-      const [cols] = await economyDb.query(`SHOW COLUMNS FROM ${escapeId(tblName)}`);
-      const colNames = cols.map(c => String(c.Field).toLowerCase());
-      const balCol = ["balance", "money", "coins", "amount", "value"].find(c => colNames.includes(c));
-      if (!balCol) continue;
-      const nameCol = ["username", "player_name", "nickname", "name", "player"].find(c => colNames.includes(c));
-      if (nameCol) {
-        const [rows] = await economyDb.query(
-          `SELECT ${escapeId(balCol)} AS balance FROM ${escapeId(tblName)} WHERE LOWER(${escapeId(nameCol)}) = ? LIMIT 1`,
-          [String(name || "").toLowerCase()]
-        );
-        if (rows[0]) return num(rows[0].balance, 0);
+  // Auto-discover economy table across worldDb and loginDb
+  for (const pool of [worldDb, loginDb]) {
+    try {
+      const [tables] = await pool.query("SHOW TABLES");
+      for (const tblRow of tables || []) {
+        const tblName = String(Object.values(tblRow)[0]);
+        if (!/(eco|bal|money|coin|point|vault|bank|currency|user|player)/i.test(tblName)) continue;
+        if (/^(ajlb_|luckperms_|auraskills_|sr_|databridge_|plan_|auth$)/i.test(tblName)) continue;
+        const [cols] = await pool.query(`SHOW COLUMNS FROM ${escapeId(tblName)}`);
+        const colNames = cols.map(c => String(c.Field).toLowerCase());
+        const balCol = ["balance", "money", "coins", "points", "amount", "value"].find(c => colNames.includes(c));
+        if (!balCol) continue;
+        const nameCol = ["username", "player_name", "nickname", "name", "player", "last_known_name"].find(c => colNames.includes(c));
+        if (nameCol) {
+          const [rows] = await pool.query(
+            `SELECT ${escapeId(balCol)} AS balance FROM ${escapeId(tblName)} WHERE LOWER(${escapeId(nameCol)}) = ? LIMIT 1`,
+            [String(name || "").toLowerCase()]
+          );
+          if (rows[0] && rows[0].balance != null) return num(rows[0].balance, 0);
+        }
+        const uuidCol = ["uuid", "player_uuid", "id"].find(c => colNames.includes(c));
+        if (uuidCol && variants.length) {
+          const placeholders = variants.map(() => "?").join(", ");
+          const [rows] = await pool.query(
+            `SELECT ${escapeId(balCol)} AS balance FROM ${escapeId(tblName)} WHERE LOWER(${escapeId(uuidCol)}) IN (${placeholders}) LIMIT 1`,
+            variants
+          );
+          if (rows[0] && rows[0].balance != null) return num(rows[0].balance, 0);
+        }
       }
-      const uuidCol = ["uuid", "player_uuid", "id"].find(c => colNames.includes(c));
-      if (uuidCol && variants.length) {
-        const placeholders = variants.map(() => "?").join(", ");
-        const [rows] = await economyDb.query(
-          `SELECT ${escapeId(balCol)} AS balance FROM ${escapeId(tblName)} WHERE LOWER(${escapeId(uuidCol)}) IN (${placeholders}) LIMIT 1`,
-          variants
-        );
-        if (rows[0]) return num(rows[0].balance, 0);
-      }
-    }
-  } catch { /* ignore */ }
+    } catch { /* ignore */ }
+  }
 
   return null;
 }
@@ -622,7 +626,9 @@ async function getVanillaStats(uuids, username) {
     if (!whereParts.length) return out;
     const [rows] = await db.query(`SELECT * FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")} LIMIT 10`, params);
     if (!rows || !rows[0]) return out;
-    const row = rows.find(r => r.xp_level != null || r.vanilla_stats_json != null) || rows[0];
+    const row = rows.find(r => Number(r.xp_level) > 0 || (r.vanilla_stats_json && String(r.vanilla_stats_json).length > 10))
+      || rows.find(r => r.xp_level != null || r.vanilla_stats_json != null)
+      || rows[0];
     out.xpLevel = nullableNum(row.xp_level);
 
     let stats = row.vanilla_stats_json;
@@ -896,8 +902,18 @@ async function getInventoryDetails(uuids, username) {
       params
     );
     if (!rows || !rows[0]) return null;
-    const bestRow = rows.find(r => r.inventory_blob || r.armor_blob || r.offhand_blob || r.enderchest_blob) || rows[0];
-    const row = rows[0];
+    const hasNonEmptyBlob = (val) => {
+      if (!val) return false;
+      const s = Buffer.isBuffer(val) ? val.toString("utf8").trim() : String(val).trim();
+      return s.length > 4 && s !== "[]" && s !== "{}" && s.toLowerCase() !== "null";
+    };
+    const bestRow = rows.find(r =>
+      hasNonEmptyBlob(r.inventory_blob) ||
+      hasNonEmptyBlob(r.armor_blob) ||
+      hasNonEmptyBlob(r.offhand_blob) ||
+      hasNonEmptyBlob(r.enderchest_blob)
+    ) || rows[0];
+    const row = bestRow;
 
     const slots = parseDataBridgeBlobArray(row.inventory_blob, 36);
     const armor = parseDataBridgeBlobArray(row.armor_blob, 4);
@@ -1029,7 +1045,7 @@ export async function findPlayerRecordByName(username) {
   const lower = cleanName.toLowerCase();
 
   try {
-    const authTable = escapeId(t.auth || "LIMBOAUTH");
+    const authTable = escapeId(t.auth || "AUTH");
     const [cols] = await loginDb.query(`SHOW COLUMNS FROM ${authTable}`);
     const colNames = cols.map(c => String(c.Field).toLowerCase());
     const nameCol = ["lowercasenickname", "nickname", "username", "realname", "name"].find(c => colNames.includes(c));
