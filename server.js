@@ -1,4 +1,5 @@
 import path from "node:path";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
@@ -187,6 +188,14 @@ app.use("/api", api);
 
 app.get(["/logo.png", "/IMG_0219.png"], (_req, res) => {
   res.sendFile(path.join(publicDir, "img", "snoway-logo.png"), { maxAge: "7d" });
+});
+
+app.get(["/kezikonyv", "/kezikonyv.html"], (_req, res) => {
+  const target = path.join(publicDir, "kezikonyv.html");
+  if (fs.existsSync(target)) {
+    return res.sendFile(target, { maxAge: "0" });
+  }
+  return res.status(404).sendFile(path.join(publicDir, "404.html"));
 });
 
 app.use("/bluemap", async (req, res) => {
