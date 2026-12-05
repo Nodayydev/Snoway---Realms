@@ -15,10 +15,91 @@ function nullableNum(value) {
   return Number.isFinite(n) ? n : null;
 }
 
+function normalizeUuidClean(uuid) {
+  const clean = String(uuid || "").replace(/-/g, "").toLowerCase().trim();
+  return /^[0-9a-f]{32}$/.test(clean) ? clean : "";
+}
+
+function formatDashedUuid(clean) {
+  if (!/^[0-9a-f]{32}$/.test(clean)) return clean;
+  return `${clean.slice(0, 8)}-${clean.slice(8, 12)}-${clean.slice(12, 16)}-${clean.slice(16, 20)}-${clean.slice(20)}`;
+}
+
 function uuidPair(uuid) {
-  const raw = String(uuid || "");
-  const clean = raw.replace(/-/g, "").toLowerCase();
-  return [raw || clean, clean || raw];
+  const raw = String(uuid || "").trim();
+  const clean = normalizeUuidClean(raw) || raw.replace(/-/g, "").toLowerCase();
+  const dashed = clean.length === 32 ? formatDashedUuid(clean) : raw;
+  return [dashed || clean, clean || dashed];
+}
+
+function expandUuidVariants(uuids) {
+  const set = new Set();
+  for (const u of uuids) {
+    if (!u) continue;
+    const raw = String(u).trim().toLowerCase();
+    if (raw) set.add(raw);
+    const clean = normalizeUuidClean(raw);
+    if (clean) {
+      set.add(clean);
+      set.add(formatDashedUuid(clean));
+    }
+  }
+  return [...set];
+}
+
+async function collectAllPlayerUuids(initialUuids, username) {
+  const collected = new Set();
+  for (const u of initialUuids) {
+    const clean = normalizeUuidClean(u);
+    if (clean) collected.add(clean);
+  }
+  const lower = String(username || "").trim().toLowerCase();
+  if (!lower) return [...collected];
+
+  try {
+    const authTable = escapeId(t.auth || "LIMBOAUTH");
+    const [cols] = await loginDb.query(`SHOW COLUMNS FROM ${authTable}`);
+    const colNames = cols.map(c => String(c.Field).toLowerCase());
+    const nameCol = ["lowercasenickname", "nickname", "username", "realname", "name"].find(c => colNames.includes(c));
+    if (nameCol) {
+      const [rows] = await loginDb.query(
+        `SELECT * FROM ${authTable} WHERE LOWER(${escapeId(nameCol)}) = ? LIMIT 2`,
+        [lower]
+      );
+      for (const r of rows || []) {
+        for (const k of ["UUID", "uuid", "PREMIUMUUID", "premiumuuid"]) {
+          const c = normalizeUuidClean(r[k]);
+          if (c) collected.add(c);
+        }
+      }
+    }
+  } catch { /* ignore */ }
+
+  try {
+    const [rows] = await worldDb.query(
+      "SELECT uuid FROM luckperms_players WHERE LOWER(username) = ? LIMIT 3",
+      [lower]
+    );
+    for (const r of rows || []) {
+      const c = normalizeUuidClean(r.uuid);
+      if (c) collected.add(c);
+    }
+  } catch { /* ignore */ }
+
+  try {
+    const [rows] = await worldDb.query(
+      "SELECT uuid, skin_identifier FROM sr_players WHERE LOWER(last_known_name) = ? LIMIT 3",
+      [lower]
+    );
+    for (const r of rows || []) {
+      const c1 = normalizeUuidClean(r.uuid);
+      const c2 = normalizeUuidClean(r.skin_identifier);
+      if (c1) collected.add(c1);
+      if (c2) collected.add(c2);
+    }
+  } catch { /* ignore */ }
+
+  return [...collected];
 }
 
 function warn(scope, error) {
@@ -291,27 +372,71 @@ async function getRank(uuid, username) {
   };
 }
 
-async function getBalance(uuid, name) {
-  const [a, b] = uuidPair(uuid);
-  try {
-    const [rows] = await worldDb.query(
-      "SELECT value AS balance FROM ajlb_vault_eco_balance WHERE id IN (?, ?) LIMIT 1",
-      [a, b]
-    );
-    if (rows[0]) return num(rows[0].balance, 0);
-  } catch { /* A tábla eltérhet, próbáljuk a konfigurált economy táblát. */ }
+async function getBalance(uuids, name) {
+  const variants = expandUuidVariants(uuids);
+  if (variants.length) {
+    const placeholders = variants.map(() => "?").join(", ");
+    try {
+      const [rows] = await worldDb.query(
+        `SELECT value AS balance FROM ajlb_vault_eco_balance WHERE LOWER(id) IN (${placeholders}) ORDER BY value DESC LIMIT 1`,
+        variants
+      );
+      if (rows[0]) return num(rows[0].balance, 0);
+    } catch { /* ignore */ }
+  }
 
   try {
     const balanceCol = escapeId(t.economyBalanceCol);
     const table = escapeId(t.economy);
-    const [rows] = t.economyNameCol
-      ? await economyDb.query(`SELECT ${balanceCol} AS balance FROM ${table} WHERE ${escapeId(t.economyNameCol)} = ? LIMIT 1`, [name])
-      : await economyDb.query(`SELECT ${balanceCol} AS balance FROM ${table} WHERE ${escapeId(t.economyUuidCol)} IN (?, ?) LIMIT 1`, [a, b]);
-    return rows[0] ? num(rows[0].balance, 0) : null;
+    if (t.economyNameCol) {
+      const [rows] = await economyDb.query(
+        `SELECT ${balanceCol} AS balance FROM ${table} WHERE LOWER(${escapeId(t.economyNameCol)}) = ? LIMIT 1`,
+        [String(name || "").toLowerCase()]
+      );
+      if (rows[0]) return num(rows[0].balance, 0);
+    }
+    if (variants.length && t.economyUuidCol) {
+      const placeholders = variants.map(() => "?").join(", ");
+      const [rows] = await economyDb.query(
+        `SELECT ${balanceCol} AS balance FROM ${table} WHERE LOWER(${escapeId(t.economyUuidCol)}) IN (${placeholders}) LIMIT 1`,
+        variants
+      );
+      if (rows[0]) return num(rows[0].balance, 0);
+    }
   } catch (error) {
     warn("economy", error);
-    return null;
   }
+
+  // Auto-discover economy table in economyDb if configured table missed
+  try {
+    const [tables] = await economyDb.query("SHOW TABLES");
+    for (const tblRow of tables || []) {
+      const tblName = String(Object.values(tblRow)[0]);
+      const [cols] = await economyDb.query(`SHOW COLUMNS FROM ${escapeId(tblName)}`);
+      const colNames = cols.map(c => String(c.Field).toLowerCase());
+      const balCol = ["balance", "money", "coins", "amount", "value"].find(c => colNames.includes(c));
+      if (!balCol) continue;
+      const nameCol = ["username", "player_name", "nickname", "name", "player"].find(c => colNames.includes(c));
+      if (nameCol) {
+        const [rows] = await economyDb.query(
+          `SELECT ${escapeId(balCol)} AS balance FROM ${escapeId(tblName)} WHERE LOWER(${escapeId(nameCol)}) = ? LIMIT 1`,
+          [String(name || "").toLowerCase()]
+        );
+        if (rows[0]) return num(rows[0].balance, 0);
+      }
+      const uuidCol = ["uuid", "player_uuid", "id"].find(c => colNames.includes(c));
+      if (uuidCol && variants.length) {
+        const placeholders = variants.map(() => "?").join(", ");
+        const [rows] = await economyDb.query(
+          `SELECT ${escapeId(balCol)} AS balance FROM ${escapeId(tblName)} WHERE LOWER(${escapeId(uuidCol)}) IN (${placeholders}) LIMIT 1`,
+          variants
+        );
+        if (rows[0]) return num(rows[0].balance, 0);
+      }
+    }
+  } catch { /* ignore */ }
+
+  return null;
 }
 
 async function getAuraSkills(uuid) {
@@ -398,9 +523,8 @@ async function findTable(pattern) {
   return name;
 }
 
-async function getMineBlockPlaced(uuid, username) {
-  const [a, b] = uuidPair(uuid);
-  const [, clean] = [a, b];
+async function getMineBlockPlaced(uuids, username) {
+  const cleans = uuids.map(normalizeUuidClean).filter(Boolean);
   try {
     const table = await findTable("%mineblock%");
     if (!table) return null;
@@ -409,10 +533,13 @@ async function getMineBlockPlaced(uuid, username) {
 
     const whereParts = [];
     const params = [];
-    for (const uuidCol of ["uuid", "player_uuid", "owner_uuid", "creator_uuid", "id"]) {
-      if (colNames.includes(uuidCol)) {
-        whereParts.push(`REPLACE(LOWER(${escapeId(uuidCol)}), '-', '') IN (?, ?)`);
-        params.push(clean, clean);
+    if (cleans.length) {
+      const ph = cleans.map(() => "?").join(", ");
+      for (const uuidCol of ["uuid", "player_uuid", "owner_uuid", "creator_uuid", "id"]) {
+        if (colNames.includes(uuidCol)) {
+          whereParts.push(`REPLACE(LOWER(${escapeId(uuidCol)}), '-', '') IN (${ph})`);
+          params.push(...cleans);
+        }
       }
     }
     for (const nameCol of ["username", "player_name", "nickname", "owner", "player"]) {
@@ -445,13 +572,29 @@ async function getMineBlockPlaced(uuid, username) {
   }
 }
 
-async function getVanillaStats(uuid) {
+async function getVanillaStats(uuids, username) {
   const out = { kills: null, deaths: null, blocksPlaced: null, playtimeTicks: null, xpLevel: null };
-  const [a, b] = uuidPair(uuid);
+  const cleans = uuids.map(normalizeUuidClean).filter(Boolean);
   try {
     const table = await findTable("databridge%stat%");
     if (!table) return out;
-    const [rows] = await worldDb.query(`SELECT * FROM ${escapeId(table)} WHERE uuid IN (?, ?) LIMIT 1`, [a, b]);
+    const [cols] = await worldDb.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
+    const colNames = cols.map(c => String(c.Field).toLowerCase());
+    const whereParts = [];
+    const params = [];
+    if (cleans.length && colNames.includes("uuid")) {
+      const ph = cleans.map(() => "?").join(", ");
+      whereParts.push(`REPLACE(LOWER(uuid), '-', '') IN (${ph})`);
+      params.push(...cleans);
+    }
+    for (const nameCol of ["username", "player_name", "name", "nickname"]) {
+      if (colNames.includes(nameCol) && username) {
+        whereParts.push(`LOWER(${escapeId(nameCol)}) = ?`);
+        params.push(username.toLowerCase());
+      }
+    }
+    if (!whereParts.length) return out;
+    const [rows] = await worldDb.query(`SELECT * FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")} LIMIT 1`, params);
     if (!rows[0]) return out;
     const row = rows[0];
     out.xpLevel = nullableNum(row.xp_level);
@@ -696,15 +839,30 @@ function parseDataBridgeBlobArray(blob, expectedLength) {
   }
 }
 
-async function getInventoryDetails(uuid) {
-  const [a, b] = uuidPair(uuid);
-  const [, clean] = [a, b];
+async function getInventoryDetails(uuids, username) {
+  const cleans = uuids.map(normalizeUuidClean).filter(Boolean);
   try {
     const table = await findTable("databridge%inv%");
     if (!table) return null;
+    const [cols] = await worldDb.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
+    const colNames = cols.map(c => String(c.Field).toLowerCase());
+    const whereParts = [];
+    const params = [];
+    if (cleans.length && colNames.includes("uuid")) {
+      const ph = cleans.map(() => "?").join(", ");
+      whereParts.push(`REPLACE(LOWER(uuid), '-', '') IN (${ph})`);
+      params.push(...cleans);
+    }
+    for (const nameCol of ["username", "player_name", "name", "nickname"]) {
+      if (colNames.includes(nameCol) && username) {
+        whereParts.push(`LOWER(${escapeId(nameCol)}) = ?`);
+        params.push(username.toLowerCase());
+      }
+    }
+    if (!whereParts.length) return null;
     const [rows] = await worldDb.query(
-      `SELECT * FROM ${escapeId(table)} WHERE REPLACE(LOWER(uuid), '-', '') = ? LIMIT 1`,
-      [clean]
+      `SELECT * FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")} ORDER BY (inventory_blob IS NOT NULL) DESC LIMIT 1`,
+      params
     );
     if (!rows[0]) return null;
     const row = rows[0];
@@ -747,18 +905,23 @@ function kdRatio(kills, deaths) {
 
 export async function buildProfile(auth) {
   const name = String(auth.NICKNAME || auth.LOWERCASENICKNAME);
-  const uuid = String(auth.UUID || auth.PREMIUMUUID || "");
+  const initialUuids = [auth.UUID, auth.uuid, auth.PREMIUMUUID, auth.premiumuuid].filter(Boolean);
+  const allUuids = await collectAllPlayerUuids(initialUuids, name);
+  const primaryUuid = String(auth.UUID || auth.PREMIUMUUID || allUuids[0] || "");
+  const effectiveUuids = allUuids.length ? allUuids : (primaryUuid ? [primaryUuid] : []);
+
   const [skinData, rank, balance, aura, playHours, counters, mineBlockPlaced, vanilla, inventory] = await Promise.all([
-    resolveSkinData(uuid, name),
-    getRank(uuid, name),
-    getBalance(uuid, name),
-    getAuraSkills(uuid),
-    getPlaytimeHours(uuid),
-    getKillsAndDeaths(uuid),
-    getMineBlockPlaced(uuid, name),
-    getVanillaStats(uuid),
-    getInventoryDetails(uuid)
+    resolveSkinData(primaryUuid, name),
+    getRank(primaryUuid, name),
+    getBalance(effectiveUuids, name),
+    getAuraSkills(primaryUuid),
+    getPlaytimeHours(primaryUuid),
+    getKillsAndDeaths(primaryUuid),
+    getMineBlockPlaced(effectiveUuids, name),
+    getVanillaStats(effectiveUuids, name),
+    getInventoryDetails(effectiveUuids, name)
   ]);
+  const uuid = primaryUuid;
 
   const kills = counters.kills ?? vanilla.kills;
   const deaths = counters.deaths ?? vanilla.deaths;
