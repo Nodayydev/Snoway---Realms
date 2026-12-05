@@ -6,7 +6,6 @@ import { loginDb } from "./db.js";
 export const MAX_NAME_LENGTH = 16;
 export const MAX_PASSWORD_LENGTH = 128;
 
-// Minecraft-nevek: betű, szám, aláhúzás (offline szervereken néha pont/kötőjel is).
 const NAME_PATTERN = /^[\p{L}\p{N}_.-]{1,16}$/u;
 
 export function normalizeName(value) {
@@ -14,8 +13,6 @@ export function normalizeName(value) {
   return NAME_PATTERN.test(name) ? name : null;
 }
 
-// Ha nincs ilyen játékos, akkor is lefut egy bcrypt-ellenőrzés, így a válaszidőből
-// nem derül ki, hogy létezik-e a fiók.
 const DUMMY_BCRYPT = bcrypt.hashSync(crypto.randomBytes(16).toString("hex"), 10);
 
 function sha256Hex(value) {
@@ -40,7 +37,6 @@ async function verifyPassword(plain, storedHash) {
     const parts = hash.split("$");
     if (parts.length !== 2) return false;
     const [a, b] = parts;
-    // A különböző LibreLogin/LimboAuth változatok más sorrendben fűzik össze a sót.
     const results = [
       safeEqualHex(sha256Hex(a + plain), b),
       safeEqualHex(sha256Hex(plain + a), b),
@@ -61,7 +57,6 @@ export async function findAuth(name) {
   return rows[0] || null;
 }
 
-/** Visszaadja az AUTH sort, ha a név és a jelszó stimmel, különben null-t. */
 export async function authenticate(name, password) {
   const auth = await findAuth(name);
   if (!auth) {

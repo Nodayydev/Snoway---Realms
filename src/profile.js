@@ -14,7 +14,6 @@ function nullableNum(value) {
   return Number.isFinite(n) ? n : null;
 }
 
-/** A UUID kötőjeles és kötőjel nélküli alakja – a pluginok vegyesen tárolják. */
 function uuidPair(uuid) {
   const raw = String(uuid || "");
   const clean = raw.replace(/-/g, "").toLowerCase();
@@ -25,12 +24,50 @@ function warn(scope, error) {
   console.warn(`[profil] ${scope}: ${error.message}`);
 }
 
-export function skinUrls(uuid, name) {
-  const id = String(uuid || "").replace(/-/g, "");
-  const key = /^[0-9a-f]{32}$/i.test(id) ? id : encodeURIComponent(name || "Steve");
+async function resolveSkinKey(uuid, username) {
+  const [, clean] = uuidPair(uuid);
+  try {
+    const [cols] = await worldDb.query("SHOW COLUMNS FROM `sr_players`");
+    const colNames = cols.map(c => String(c.Field).toLowerCase());
+
+    const whereParts = [];
+    const params = [];
+    if (colNames.includes("uuid")) {
+      whereParts.push("REPLACE(LOWER(`uuid`), '-', '') = ?");
+      params.push(clean);
+    }
+    if (colNames.includes("last_known_name")) {
+      whereParts.push("LOWER(`last_known_name`) = ?");
+      params.push(username.toLowerCase());
+    } else if (colNames.includes("nickname")) {
+      whereParts.push("LOWER(`nickname`) = ?");
+      params.push(username.toLowerCase());
+    }
+
+    if (whereParts.length > 0) {
+      const [rows] = await worldDb.query(
+        `SELECT * FROM \`sr_players\` WHERE ${whereParts.join(" OR ")} LIMIT 1`,
+        params
+      );
+      const row = rows[0];
+      if (row) {
+        const skinId = String(row.skin_identifier || row.skin_uuid || row.uuid || "").replace(/-/g, "");
+        if (/^[0-9a-f]{32}$/i.test(skinId)) return skinId;
+        if (skinId && !skinId.startsWith("custom:") && !skinId.startsWith("url:")) return skinId;
+      }
+    }
+  } catch (error) {
+    warn("skinsrestorer", error);
+  }
+
+  return /^[0-9a-f]{32}$/i.test(clean) ? clean : (username || "Steve");
+}
+
+export function skinUrls(skinKey) {
+  const safeKey = encodeURIComponent(String(skinKey || "Steve"));
   return {
-    avatar: `https://mc-heads.net/avatar/${key}/128`,
-    body: `https://mc-heads.net/body/${key}/right`
+    avatar: `https://mc-heads.net/avatar/${safeKey}/128`,
+    body: `https://mc-heads.net/body/${safeKey}/right`
   };
 }
 
@@ -49,15 +86,13 @@ async function getRank(uuid, username) {
 
 async function getBalance(uuid, name) {
   const [a, b] = uuidPair(uuid);
-  for (const db of [economyDb, worldDb]) {
-    try {
-      const [rows] = await db.query(
-        "SELECT value AS balance FROM ajlb_vault_eco_balance WHERE id IN (?, ?) LIMIT 1",
-        [a, b]
-      );
-      if (rows[0]) return num(rows[0].balance, 0);
-    } catch { /* A tábla a másik adatbázisban is lehet. */ }
-  }
+  try {
+    const [rows] = await worldDb.query(
+      "SELECT value AS balance FROM ajlb_vault_eco_balance WHERE id IN (?, ?) LIMIT 1",
+      [a, b]
+    );
+    if (rows[0]) return num(rows[0].balance, 0);
+  } catch { /* A tábla eltérhet, próbáljuk a konfigurált economy táblát. */ }
 
   try {
     const balanceCol = escapeId(t.economyBalanceCol);
@@ -147,7 +182,6 @@ async function getKillsAndDeaths(uuid) {
   return out;
 }
 
-/** Az első `LIKE` mintára illeszkedő tábla neve (DataBridge prefixe szerverenként más lehet). */
 const tableCache = new Map();
 async function findTable(pattern) {
   if (tableCache.has(pattern)) return tableCache.get(pattern);
@@ -215,13 +249,18 @@ function kdRatio(kills, deaths) {
   return (k / d).toFixed(2);
 }
 
-/** A belépett játékos saját, teljes profilja. */
 export async function buildProfile(auth) {
   const name = String(auth.NICKNAME || auth.LOWERCASENICKNAME);
   const uuid = String(auth.UUID || auth.PREMIUMUUID || "");
-  const [rank, balance, aura, playHours, counters, vanilla, inventory] = await Promise.all([
-    getRank(uuid, name), getBalance(uuid, name), getAuraSkills(uuid), getPlaytimeHours(uuid),
-    getKillsAndDeaths(uuid), getVanillaStats(uuid), getInventorySummary(uuid)
+  const [skinKey, rank, balance, aura, playHours, counters, vanilla, inventory] = await Promise.all([
+    resolveSkinKey(uuid, name),
+    getRank(uuid, name),
+    getBalance(uuid, name),
+    getAuraSkills(uuid),
+    getPlaytimeHours(uuid),
+    getKillsAndDeaths(uuid),
+    getVanillaStats(uuid),
+    getInventorySummary(uuid)
   ]);
 
   const kills = counters.kills ?? vanilla.kills;
@@ -233,7 +272,7 @@ export async function buildProfile(auth) {
     name,
     uuid,
     rank,
-    skins: skinUrls(uuid, name),
+    skins: skinUrls(skinKey),
     registeredAt: auth.REGDATE || null,
     lastLoginAt: auth.LOGINDATE || null,
     balance,
@@ -248,7 +287,6 @@ export async function buildProfile(auth) {
   };
 }
 
-/** Más játékos profilja: csak a nem érzékeny mezők (nincs egyenleg, utolsó belépés, inventory). */
 export function toPublicProfile(profile) {
   const { name, uuid, rank, skins, registeredAt, hoursPlayed, kills, deaths, kd, xpLevel, blocksPlaced, auraSkills } = profile;
   return {

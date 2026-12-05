@@ -37,7 +37,6 @@ function bool(name, fallback) {
   return fallback;
 }
 
-// Kötőjel (-) is engedélyezve a Shockbyte adatbázisnevek miatt
 const IDENTIFIER = /^[A-Za-z0-9_-]{1,64}$/;
 function identifier(name, fallback, { allowEmpty = false, isRequired = false } = {}) {
   const value = isRequired ? required(name) : optional(name, fallback);
@@ -72,7 +71,6 @@ function trustProxy(raw) {
   return raw;
 }
 
-// Egyedi adatbázis-kapcsolat beolvasása (ha nincs külön megadva, az alapértelmezett DB_* változókat használja)
 function dbConnection(prefix, dbEnvName) {
   const host = optional(`${prefix}_HOST`, optional("DB_HOST", ""));
   const user = optional(`${prefix}_USER`, optional("DB_USER", ""));
@@ -104,7 +102,6 @@ export const config = {
     connectionLimit: int("DB_CONNECTION_LIMIT", 1, { min: 1, max: 20 }),
     connections: {
       login: dbConnection("DB_LOGIN", "DB_LOGIN"),
-      economy: dbConnection("DB_ECONOMY", "DB_ECONOMY"),
       world: dbConnection("DB_WORLD", "DB_WORLD")
     }
   },
@@ -123,18 +120,25 @@ export const config = {
     statusHost: required("MC_STATUS_HOST"),
     statusPort: int("MC_STATUS_PORT", 25565, { min: 1, max: 65535 }),
     publicAddress: required("MC_PUBLIC_ADDRESS"),
-      statusCacheSeconds: int("STATUS_CACHE_SECONDS", 30, { min: 5, max: 3600 })
+    statusCacheSeconds: int("STATUS_CACHE_SECONDS", 30, { min: 5, max: 3600 })
   },
   site: {
     discordUrl: optional("DISCORD_URL", ""),
     contactEmail: optional("CONTACT_EMAIL", "")
   },
+  discord: {
+    botToken: optional("DISCORD_BOT_TOKEN", ""),
+    guildId: optional("DISCORD_GUILD_ID", ""),
+    storyChannelId: optional("DISCORD_STORY_CHANNEL_ID", ""),
+    handbookChannelId: optional("DISCORD_HANDBOOK_CHANNEL_ID", ""),
+    cacheSeconds: int("DISCORD_CACHE_SECONDS", 120, { min: 15, max: 3600 })
+  },
   security: {
     publicProfiles: bool("PUBLIC_PROFILES", false),
-      loginWindowMinutes: int("LOGIN_RATE_LIMIT_WINDOW_MINUTES", 15, { min: 1, max: 1440 }),
-      loginMaxPerIp: int("LOGIN_RATE_LIMIT_MAX", 10, { min: 1, max: 1000 }),
-      loginMaxPerAccount: int("LOGIN_RATE_LIMIT_MAX_PER_ACCOUNT", 5, { min: 1, max: 1000 }),
-      apiMaxPerMinute: int("API_RATE_LIMIT_PER_MINUTE", 60, { min: 1, max: 10000 })
+    loginWindowMinutes: int("LOGIN_RATE_LIMIT_WINDOW_MINUTES", 15, { min: 1, max: 1440 }),
+    loginMaxPerIp: int("LOGIN_RATE_LIMIT_MAX", 10, { min: 1, max: 1000 }),
+    loginMaxPerAccount: int("LOGIN_RATE_LIMIT_MAX_PER_ACCOUNT", 5, { min: 1, max: 1000 }),
+    apiMaxPerMinute: int("API_RATE_LIMIT_PER_MINUTE", 60, { min: 1, max: 10000 })
   }
 };
 

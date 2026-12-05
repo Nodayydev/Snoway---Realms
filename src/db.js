@@ -21,12 +21,11 @@ function createPool(conn) {
 }
 
 export const loginDb = createPool(config.db.connections.login);
-export const economyDb = createPool(config.db.connections.economy);
 export const worldDb = createPool(config.db.connections.world);
+export const economyDb = worldDb;
 
 export const escapeId = mysql.escapeId;
 
 export async function closePools() {
-  await Promise.allSettled([loginDb.end(), economyDb.end(), worldDb.end()]);
+  await Promise.allSettled([loginDb.end(), worldDb.end()]);
 }
-

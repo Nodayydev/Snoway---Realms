@@ -1,8 +1,8 @@
 import { config } from "./config.js";
 
 const { minecraft } = config;
-let cached = null;      // { data, expires }
-let inFlight = null;    // a párhuzamos kérések ugyanarra a lekérésre várnak
+let cached = null;
+let inFlight = null;
 
 function decodeEntities(value) {
   return String(value ?? "").replace(/&(?:amp|gt|lt|quot|apos|#39|#\d{1,7}|#x[\da-f]{1,6});/gi, entity => {
@@ -29,7 +29,7 @@ function cleanText(value, maxLength = 120) {
     .slice(0, maxLength);
 }
 
-const PLAYER_NAME = /^[A-Za-z0-9_]{1,16}$/;
+const PLAYER_NAME = /^[\p{L}\p{N}_.-]{1,16}$/u;
 
 async function fetchStatus() {
   const url = `https://api.mcsrvstat.us/3/${encodeURIComponent(minecraft.statusHost)}:${minecraft.statusPort}`;
@@ -58,10 +58,6 @@ async function fetchStatus() {
   };
 }
 
-/**
- * Gyorsítótárazott szerverállapot: STATUS_CACHE_SECONDS-onként legfeljebb egy
- * külső kérés megy ki, akárhányan frissítik is az oldalt.
- */
 export async function getServerStatus() {
   const now = Date.now();
   if (cached && cached.expires > now) return cached.data;
@@ -76,7 +72,6 @@ export async function getServerStatus() {
   try {
     return await inFlight;
   } catch (error) {
-    // Ha a külső szolgáltatás épp nem válaszol, a legutóbbi ismert állapot még hasznos.
     if (cached) return cached.data;
     throw error;
   }
