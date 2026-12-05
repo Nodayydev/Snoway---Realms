@@ -15,7 +15,7 @@
     const response = await fetch(url, { cache: "no-store", ...options });
     let data = {};
     try { data = await response.json(); } catch { /* nem JSON válasz */ }
-    if (!response.ok) throw new Error(data.error || `HTTP ${response.status} hiba`);
+    if (!response.ok) throw new Error(data.error || "A kérés nem sikerült.");
     return data;
   }
 
@@ -343,7 +343,7 @@
   }
 
   const navLinks = $("#navLinks"), menuButton = $("#menuButton"), navBubble = $("#navBubble");
-  const mobileNavMq = window.matchMedia("(max-width: 820px)");
+  const mobileNavMq = window.matchMedia("(max-width: 760px)");
 
   function closeNavBubble() {
     if (!navBubble) return;
@@ -410,17 +410,14 @@
   const dateFormat = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", year: "numeric", month: "long", day: "numeric", weekday: "long" });
   function updateClock() {
     const now = new Date();
-    const clockEl = $("#clock");
-    const dateEl = $("#date");
-    if (clockEl) clockEl.textContent = clockFormat.format(now);
-    if (dateEl) dateEl.textContent = dateFormat.format(now);
+    $("#clock").textContent = clockFormat.format(now);
+    $("#date").textContent = dateFormat.format(now);
   }
   updateClock();
   setInterval(updateClock, 15_000);
 
   function renderHeads(names, total) {
     const list = $("#onlineHeads");
-    if (!list) return;
     const items = names.map(name => {
       const li = el("li");
       const img = el("img");
@@ -445,27 +442,20 @@
 
   async function refreshServer() {
     const count = $("#playerCount");
-    const versionEl = $("#version");
-    const softwareEl = $("#software");
-    const motdBox = $("#motd");
-
     try {
       const data = await getJson("/api/server-status");
       const online = Boolean(data.online);
       const players = data.players || {};
       const current = Number(players.online) || 0;
-
       if (online) {
         setOnlineState(true, `${nf.format(current)} játékos online`);
-        if (count) count.textContent = `${nf.format(current)} / ${nf.format(players.max || 0)}`;
+        count.textContent = `${nf.format(current)} / ${nf.format(players.max || 0)}`;
       } else {
         setOnlineState(false, "A szerver most offline");
-        if (count) count.textContent = "Offline";
+        count.textContent = "Offline";
       }
-
-      if (versionEl) versionEl.textContent = data.version || "—";
-      if (softwareEl) softwareEl.textContent = data.software || (online ? "Minecraft" : "—");
-
+      $("#version").textContent = data.version || "—";
+      $("#software").textContent = data.software || "—";
       const sourceLines = Array.isArray(data.motd?.raw) && data.motd.raw.length
         ? data.motd.raw
         : (Array.isArray(data.motd?.clean) ? data.motd.clean : []);
@@ -473,33 +463,28 @@
         .flatMap(entry => String(entry ?? "").split(/\r?\n/))
         .map(line => line.replace(/\s+$/g, ""));
       const nonEmptyLines = expandedLines.filter(line => line.length > 0);
-
-      if (motdBox) {
-        if (nonEmptyLines.length) {
-          motdBox.replaceChildren(...expandedLines.map(line => {
-            const p = el("p", "server-row__motd-line");
-            if (line.length > 0) {
-              renderMiniMessageInto(p, line, "", { preserveWhitespace: true });
-            } else {
-              p.textContent = " ";
-            }
-            return p;
-          }));
-        } else {
-          motdBox.replaceChildren(...(online ? [] : [el("p", "", "A szerver most nem érhető el.")]));
-        }
+      const motdBox = $("#motd");
+      if (nonEmptyLines.length) {
+        motdBox.replaceChildren(...expandedLines.map(line => {
+          const p = el("p", "server-row__motd-line");
+          if (line.length > 0) {
+            renderMiniMessageInto(p, line, "", { preserveWhitespace: true });
+          } else {
+            p.textContent = " ";
+          }
+          return p;
+        }));
+      } else {
+        motdBox.replaceChildren(...(online ? [] : [el("p", "", "A szerver most nem érhető el.")]));
       }
-
       renderHeads(Array.isArray(players.sample) ? players.sample : [], current);
     } catch (error) {
       setOnlineState(false, "Állapot ismeretlen");
-      if (count) count.textContent = "Nem elérhető";
-      if (versionEl) versionEl.textContent = "—";
-      if (softwareEl) softwareEl.textContent = "—";
-      if (motdBox) motdBox.replaceChildren(el("p", "", error.message || "Nem sikerült lekérni a szerver állapotát."));
+      count.textContent = "Nem elérhető";
+      $("#motd").replaceChildren(el("p", "", error.message || "Nem sikerült lekérni a szerver állapotát."));
     }
   }
-  $("#refreshButton")?.addEventListener("click", refreshServer);
+  $("#refreshButton").addEventListener("click", refreshServer);
 
   function parseDate(value) {
     if (value === null || value === undefined || value === "") return null;
@@ -547,10 +532,7 @@
       }
       const items = Array.isArray(data.items) ? data.items : [];
       if (!items.length) {
-        const msg = data.configured === false
-          ? "A Discord bot token vagy a csatorna azonosító még nincs beállítva a .env fájlban."
-          : "Jelenleg nincs megjeleníthető Discord-üzenet.";
-        feed.replaceChildren(el("p", "dc-empty", msg));
+        feed.replaceChildren(el("p", "dc-empty", "Jelenleg nincs megjeleníthető Discord-üzenet."));
         return;
       }
 
@@ -582,7 +564,6 @@
         avatar.width = 40;
         avatar.height = 40;
         avatar.loading = "lazy";
-        avatar.onerror = () => { avatar.src = "/img/snoway-logo.png"; };
 
         const content = el("div", "dc-msg__content");
         const authorName =
@@ -613,7 +594,7 @@
         }
 
         const bodyWrap = el("div", "dc-msg__body");
-        const bodyText = extractTextValue(item.rawBody) || extractTextValue(item.body) || extractTextValue(item.content) || "";
+        const bodyText = extractTextValue(item.body) || extractTextValue(item.content) || "";
         if (bodyText) {
           appendDiscordMarkdown(bodyWrap, bodyText);
         }
@@ -634,7 +615,6 @@
   let copyTimer;
   async function copyAddress() {
     const status = $("[data-copy-status]");
-    if (!status) return;
     try {
       await navigator.clipboard.writeText(publicAddress);
       status.textContent = `Kimásolva: ${publicAddress} – illeszd be a Minecraftban.`;
@@ -696,25 +676,134 @@
 
   const formatNumber = value => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : nf.format(Number(value)));
 
+  function prettyItemName(id) {
+    return String(id || "")
+      .replace(/^minecraft:/i, "")
+      .split("_")
+      .filter(Boolean)
+      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(" ");
+  }
+
+  function itemIconUrls(id) {
+    const clean = String(id || "").toLowerCase().replace(/^minecraft:/, "");
+    return [
+      `https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.21.4/assets/minecraft/textures/item/${clean}.png`,
+      `https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.21.4/assets/minecraft/textures/block/${clean}.png`,
+      `https://mc.nerothe.com/img/1.21.4/minecraft_${clean}.png`
+    ];
+  }
+
+  function createMcSlotElement(item, placeholderLabel = "") {
+    const slot = el("div", item ? "mc-slot mc-slot--filled" : "mc-slot");
+    if (!item) {
+      if (placeholderLabel) {
+        slot.append(el("span", "mc-slot__placeholder", placeholderLabel));
+      }
+      return slot;
+    }
+
+    if (item.enchanted) slot.classList.add("mc-slot--enchanted");
+    const label = item.displayName || prettyItemName(item.id);
+    const fullTitle = item.count > 1 ? `${label} (${item.count} db)` : label;
+    slot.title = fullTitle;
+    slot.setAttribute("aria-label", fullTitle);
+
+    const urls = itemIconUrls(item.id);
+    const img = el("img", "mc-slot__icon");
+    img.alt = label;
+    img.loading = "lazy";
+    let urlIdx = 0;
+    img.src = urls[0];
+    img.addEventListener("error", () => {
+      urlIdx += 1;
+      if (urlIdx < urls.length) {
+        img.src = urls[urlIdx];
+      } else {
+        img.remove();
+        const fallback = el("span", "mc-slot__fallback", prettyItemName(item.id).slice(0, 6));
+        slot.prepend(fallback);
+      }
+    });
+    slot.append(img);
+
+    if (item.count > 1) {
+      slot.append(el("span", "mc-slot__count", String(item.count)));
+    }
+
+    const tip = el("span", "mc-slot__tip", fullTitle);
+    slot.append(tip);
+    return slot;
+  }
+
+  function renderInventorySection(hostContainer, inventory) {
+    if (!hostContainer) return;
+    let invWrap = hostContainer.querySelector(".mc-inv-panel");
+    if (!invWrap) {
+      invWrap = el("div", "mc-inv-panel");
+      hostContainer.append(invWrap);
+    }
+    invWrap.replaceChildren();
+
+    const header = el("div", "mc-inv-panel__head");
+    header.append(el("h4", "mc-inv-panel__title", "Játékos Inventory"));
+    if (inventory && inventory.hasInventory) {
+      header.append(el("span", "mc-inv-panel__badge", `${inventory.itemCount} tárgy`));
+    }
+    invWrap.append(header);
+
+    if (!inventory || !Array.isArray(inventory.slots)) {
+      invWrap.append(el("p", "mc-inv-panel__empty", "Nincs mentett inventory adat ehhez a játékoshoz."));
+      return;
+    }
+
+    const board = el("div", "mc-inv-board");
+
+    const gearCol = el("div", "mc-inv-gear");
+    const armorOrder = [
+      { idx: 3, label: "Sisak" },
+      { idx: 2, label: "Mellvért" },
+      { idx: 1, label: "Nadrág" },
+      { idx: 0, label: "Csizma" }
+    ];
+    for (const { idx, label } of armorOrder) {
+      gearCol.append(createMcSlotElement(inventory.armor?.[idx] || null, label));
+    }
+    gearCol.append(createMcSlotElement(inventory.offhand || null, "Bal kéz"));
+
+    const storageCol = el("div", "mc-inv-storage");
+    const mainGrid = el("div", "mc-inv-grid");
+    for (let i = 9; i < 36; i++) {
+      mainGrid.append(createMcSlotElement(inventory.slots[i] || null));
+    }
+    const hotbarGrid = el("div", "mc-inv-grid mc-inv-grid--hotbar");
+    for (let i = 0; i < 9; i++) {
+      hotbarGrid.append(createMcSlotElement(inventory.slots[i] || null));
+    }
+    storageCol.append(mainGrid, hotbarGrid);
+
+    board.append(gearCol, storageCol);
+    invWrap.append(board);
+  }
+
   function buildPlayerEntries(player) {
-    const aura = player?.auraSkills;
-    const hours = formatNumber(player?.hoursPlayed);
-    const balance = formatNumber(player?.balance);
+    const aura = player.auraSkills;
+    const hours = formatNumber(player.hoursPlayed);
+    const balance = formatNumber(player.balance);
     return [
       ["Játékidő", hours === null ? null : `${hours} óra`],
       ["AuraSkills összszint", formatNumber(aura?.totalLevel)],
-      ["Ölések", formatNumber(player?.kills)],
-      ["Halálok", formatNumber(player?.deaths)],
-      ["K/D arány", player?.kd ?? null],
+      ["Ölések", formatNumber(player.kills)],
+      ["Halálok", formatNumber(player.deaths)],
+      ["K/D arány", player.kd ?? null],
       ["Egyenleg", balance === null ? null : `${balance}`],
-      ["XP szint", formatNumber(player?.xpLevel)],
-      ["Letett blokkok", formatNumber(player?.blocksPlaced)],
-      ["Inventory", player?.inventory ? (player.inventory.hasInventory ? "Mentve" : "Üres") : null]
+      ["XP szint", formatNumber(player.xpLevel)],
+      ["Letett blokkok", formatNumber(player.blocksPlaced)],
+      ["Inventory", player.inventory ? (player.inventory.hasInventory ? `${player.inventory.itemCount} tárgy` : "Üres") : null]
     ];
   }
 
   function renderStatsGrid(container, entries) {
-    if (!container) return;
     container.replaceChildren(...entries.map(([label, value]) => {
       const slot = el("div", value === null ? "slot slot--empty" : "slot");
       slot.append(el("span", "", label), el("strong", "", value === null ? "—" : String(value)));
@@ -724,77 +813,59 @@
 
   function renderProfile(player) {
     currentPlayer = player;
-    const playerName = player.name || player.username || "Játékos";
-    const profName = $("#profileName");
-    const profTitle = $("#profileTitle");
-    if (profName) profName.textContent = playerName;
-    if (profTitle) profTitle.textContent = `${playerName} profilja`;
+    $("#profileName").textContent = player.name;
+    $("#profileTitle").textContent = `${player.name} profilja`;
     renderMiniMessageInto($("#profileRank"), player.rankRaw || player.rank || "default", player.rank || "default");
-    const profReg = $("#profileRegistered");
-    const profLast = $("#profileLastLogin");
-    if (profReg) profReg.textContent = formatDate(player.registeredAt);
-    if (profLast) profLast.textContent = formatDate(player.lastLoginAt);
-
-    const fallbackAvatar = `https://mc-heads.net/avatar/${encodeURIComponent(playerName)}/96`;
-    const fallbackBody = `https://mc-heads.net/body/${encodeURIComponent(playerName)}/180`;
+    $("#profileRegistered").textContent = formatDate(player.registeredAt);
+    $("#profileLastLogin").textContent = formatDate(player.lastLoginAt);
 
     const avatar = $("#profileAvatar"), body = $("#profileBody");
-    if (avatar) {
-      avatar.src = player.skins?.avatar || fallbackAvatar;
-      avatar.alt = "";
-    }
-    if (body) {
-      body.src = player.skins?.body || fallbackBody;
-      body.alt = `${playerName} skinje`;
-    }
+    avatar.src = player.skins?.avatar || "";
+    avatar.alt = "";
+    body.src = player.skins?.body || "";
+    body.alt = `${player.name} skinje`;
 
-    renderStatsGrid($("#stats"), buildPlayerEntries(player));
+    const statsGrid = $("#stats");
+    renderStatsGrid(statsGrid, buildPlayerEntries(player));
+    renderInventorySection(statsGrid?.parentElement, player.inventory);
 
-    const profSection = $("#profil");
-    if (profSection) profSection.hidden = false;
+    $("#profil").hidden = false;
     const btnText = $("#loginButtonText");
     if (btnText) {
-      btnText.textContent = playerName;
+      btnText.textContent = player.name;
       btnText.hidden = false;
     }
     loginButton?.classList.add("is-logged-in");
     const navIcon = $("#loginButtonIcon");
     const navAvatar = $("#loginButtonAvatar");
-    const navAvatarSrc = player.skins?.avatar || fallbackAvatar;
-    if (navAvatar && navAvatarSrc) {
-      navAvatar.src = navAvatarSrc;
+    if (navAvatar && player.skins?.avatar) {
+      navAvatar.src = player.skins.avatar;
       navAvatar.hidden = false;
       if (navIcon) navIcon.hidden = true;
     } else {
       if (navAvatar) navAvatar.hidden = true;
       if (navIcon) navIcon.hidden = false;
     }
-    loginButton?.setAttribute("aria-label", `Belépve: ${playerName}. Profil megnyitása`);
+    loginButton?.setAttribute("aria-label", `Belépve: ${player.name}. Profil megnyitása`);
   }
 
   function renderLookupPlayer(player) {
     const resultBox = $("#lookupResult");
     if (!resultBox) return;
-    const playerName = player.name || player.username || "Játékos";
-    const nameEl = $("#lookupName");
-    if (nameEl) nameEl.textContent = playerName;
+    $("#lookupName").textContent = player.name;
     renderMiniMessageInto($("#lookupRank"), player.rankRaw || player.rank || "default", player.rank || "default");
-    const regEl = $("#lookupRegistered");
-    const lastEl = $("#lookupLastLogin");
-    if (regEl) regEl.textContent = formatDate(player.registeredAt);
-    if (lastEl) lastEl.textContent = formatDate(player.lastLoginAt);
+    $("#lookupRegistered").textContent = formatDate(player.registeredAt);
+    $("#lookupLastLogin").textContent = formatDate(player.lastLoginAt);
 
     const avatar = $("#lookupAvatar"), body = $("#lookupBody");
-    if (avatar) {
-      avatar.src = player.skins?.avatar || `https://mc-heads.net/avatar/${encodeURIComponent(playerName)}/96`;
-      avatar.alt = "";
-    }
-    if (body) {
-      body.src = player.skins?.body || `https://mc-heads.net/body/${encodeURIComponent(playerName)}/180`;
-      body.alt = `${playerName} skinje`;
-    }
+    avatar.src = player.skins?.avatar || "";
+    avatar.alt = "";
+    body.src = player.skins?.body || "";
+    body.alt = `${player.name} skinje`;
 
-    renderStatsGrid($("#lookupStats"), buildPlayerEntries(player));
+    const lookupStats = $("#lookupStats");
+    renderStatsGrid(lookupStats, buildPlayerEntries(player));
+    renderInventorySection(lookupStats?.parentElement, player.inventory);
     resultBox.hidden = false;
   }
 
@@ -808,83 +879,63 @@
 
     if (!username) {
       if (resultBox) resultBox.hidden = true;
-      if (msg) {
-        msg.classList.remove("is-info");
-        msg.textContent = "Írj be egy játékosnevet.";
-      }
+      msg.classList.remove("is-info");
+      msg.textContent = "Írj be egy játékosnevet.";
       input?.focus();
       return;
     }
 
-    if (btn) btn.disabled = true;
-    if (msg) {
-      msg.classList.add("is-info");
-      msg.textContent = "Adatok lekérése…";
-    }
+    btn.disabled = true;
+    msg.classList.add("is-info");
+    msg.textContent = "Adatok lekérése…";
     try {
       const data = await getJson(`/api/player/${encodeURIComponent(username)}`);
-      const player = data.player || data.user || data.profile;
-      if (!player) throw new Error(data.error || "Nem található ilyen játékos.");
-      if (msg) msg.textContent = "";
-      renderLookupPlayer(player);
+      if (!data.ok || !data.player) throw new Error("Nem található ilyen játékos.");
+      msg.textContent = "";
+      renderLookupPlayer(data.player);
     } catch (error) {
       if (resultBox) resultBox.hidden = true;
-      if (msg) {
-        msg.classList.remove("is-info");
-        msg.textContent = error.message || "Nem sikerült lekérdezni a játékos adatait.";
-      }
+      msg.classList.remove("is-info");
+      msg.textContent = error.message || "Nem sikerült lekérdezni a játékos adatait.";
     } finally {
-      if (btn) btn.disabled = false;
+      btn.disabled = false;
     }
   });
 
-  form?.addEventListener("submit", async event => {
+  form.addEventListener("submit", async event => {
     event.preventDefault();
     const username = form.elements.username.value.trim();
     const password = form.elements.password.value;
     if (!username || !password) {
-      if (message) {
-        message.classList.remove("is-info");
-        message.textContent = "Add meg a játékosneved és a jelszavad.";
-      }
+      message.classList.remove("is-info");
+      message.textContent = "Add meg a játékosneved és a jelszavad.";
       return;
     }
     const submit = form.querySelector("button[type=submit]");
-    if (submit) submit.disabled = true;
-    if (message) {
-      message.classList.add("is-info");
-      message.textContent = "Belépés…";
-    }
+    submit.disabled = true;
+    message.classList.add("is-info");
+    message.textContent = "Belépés…";
     try {
       const result = await getJson("/api/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password })
       });
-      const player = result.player || result.user || result.profile;
-      if (!player && result.ok === false) throw new Error(result.error || "A belépés nem sikerült.");
+      if (!result.ok || !result.player) throw new Error("A belépés nem sikerült.");
       form.reset();
-      if (message) message.textContent = "";
+      message.textContent = "";
       closeLogin();
-      renderProfile(player || { name: username });
-      const profSection = $("#profil");
-      if (profSection) {
-        profSection.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
-      }
-      const titleEl = $("#profileTitle");
-      if (titleEl) {
-        titleEl.setAttribute("tabindex", "-1");
-        titleEl.focus({ preventScroll: true });
-      }
+      renderProfile(result.player);
+      $("#profil").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+      $("#profileTitle").setAttribute("tabindex", "-1");
+      $("#profileTitle").focus({ preventScroll: true });
     } catch (error) {
-      if (message) {
-        message.classList.remove("is-info");
-        message.textContent = error.message || "Nem sikerült elérni a belépési szolgáltatást.";
-      }
+      message.classList.remove("is-info");
+      message.textContent = error.message || "Nem sikerült elérni a belépési szolgáltatást.";
       form.elements.password.value = "";
       form.elements.password.focus();
     } finally {
-      if (submit) submit.disabled = false;
+      submit.disabled = false;
     }
   });
 
@@ -895,11 +946,11 @@
     }
   });
 
-  $("#logoutButton")?.addEventListener("click", () => {
+  $("#logoutButton").addEventListener("click", () => {
     currentPlayer = null;
-    const profSection = $("#profil");
-    if (profSection) profSection.hidden = true;
-    $("#stats")?.replaceChildren();
+    $("#profil").hidden = true;
+    $("#stats").replaceChildren();
+    $("#profil .mc-inv-panel")?.remove();
     const btnText = $("#loginButtonText");
     if (btnText) {
       btnText.textContent = "";
