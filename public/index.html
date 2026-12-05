@@ -17,42 +17,24 @@
 
   <header class="topbar">
     <nav class="navpill" aria-label="Főmenü">
-      <a class="navpill__brand" href="/" aria-label="Snoway Realms főoldal">
-        <svg class="navpill__user-icon" viewBox="0 0 16 16" width="22" height="22" aria-hidden="true">
+      <button class="navpill__brand" id="loginButton" type="button" aria-haspopup="dialog" aria-label="Játékos belépés">
+        <svg class="navpill__user-icon" id="loginButtonIcon" viewBox="0 0 16 16" width="22" height="22" aria-hidden="true">
           <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 1.5c-2.67 0-8 1.34-8 4V15h16v-1.5c0-2.66-5.33-4-8-4z"/>
         </svg>
-        <span>Snoway</span>
-      </a>
-      <ul class="navpill__links">
+        <img class="navpill__user-avatar" id="loginButtonAvatar" src="" alt="" width="24" height="24" hidden>
+        <span id="loginButtonText" hidden></span>
+      </button>
+      <ul class="navpill__links" id="navLinks">
         <li><a href="#szerver">Szerver</a></li>
         <li><a href="#bluemap">BlueMap</a></li>
         <li><a href="#tortenet">Üzenetek</a></li>
         <li><a href="/kezikonyv">Kézikönyv</a></li>
-        <li><a href="#profil" data-needs-login>Profil</a></li>
-        <li><a href="#alapito">Tulajdonos</a></li>
       </ul>
-      <button class="btn btn--ice btn--small" id="loginButton" type="button" aria-haspopup="dialog">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h6v2h2v4h-2v2H5V7H3V3h2zm0 10h6v2h2v2H3v-2h2z"/></svg>
-        <span id="loginButtonText">Belépés</span>
-      </button>
-      <button class="navpill__menu" id="menuButton" type="button" aria-label="Menü megnyitása" aria-expanded="false" aria-controls="drawer">
+      <button class="navpill__menu" id="menuButton" type="button" aria-label="Menü elrejtése" aria-expanded="true" aria-controls="navLinks">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v2H2zm0 4h12v2H2zm0 4h12v2H2z"/></svg>
       </button>
     </nav>
   </header>
-
-  <div class="scrim" id="scrim" hidden></div>
-  <nav class="drawer" id="drawer" aria-label="Mobil menü" hidden>
-    <button class="icon-btn drawer__close" id="drawerClose" type="button" aria-label="Menü bezárása">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h2v2h2v2h4V4h2V2h2v2h-2v2h-2v4h2v2h2v2h-2v-2h-2v-2H6v2H4v2H2v-2h2v-2h2V6H4V4H2z"/></svg>
-    </button>
-    <a href="#szerver">Szerver állapota</a>
-    <a href="#bluemap">BlueMap</a>
-    <a href="#tortenet">Discord üzenetek</a>
-    <a href="/kezikonyv">Játékos kézikönyv</a>
-    <a href="#profil" data-needs-login>Játékos profil</a>
-    <a href="#alapito">Tulajdonos</a>
-  </nav>
 
   <main id="fo-tartalom">
     <section class="hero hero--center" aria-labelledby="heroTitle">
@@ -65,7 +47,6 @@
             <span class="ip-pill__address" data-address>play.snoway.hu</span>
             <span class="ip-pill__icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M5 1h9v9h-2V3H5zM2 5h8v10H2zm2 2v6h4V7z"/></svg></span>
           </button>
-          <a class="btn btn--ice btn--large" href="/kezikonyv">Kézikönyv</a>
         </div>
         <p class="hero__lead" data-copy-status role="status" aria-live="polite"></p>
       </div>
@@ -116,11 +97,6 @@
           </article>
         </div>
 
-        <ol class="join-steps">
-          <li class="block"><strong>Indítsd el a Minecraftot</strong><span id="joinVersion">Java kiadás, a szerver verziójával.</span></li>
-          <li class="block"><strong>Többjátékos → Szerver hozzáadása</strong><span>A név bármi lehet, például Snoway.</span></li>
-          <li class="block"><strong>Szervercím</strong><button class="copy-inline" type="button" data-copy-ip><span data-address>play.snoway.hu</span> <small>másolás</small></button></li>
-        </ol>
       </section>
 
       <section class="block" id="bluemap" aria-labelledby="bluemapTitle">
@@ -173,10 +149,6 @@
 
               <div>
                 <div class="slots" id="lookupStats"></div>
-                <div class="skills" id="lookupSkillsBox" hidden>
-                  <h3>AuraSkills képességek</h3>
-                  <ul class="skills__list" id="lookupSkills"></ul>
-                </div>
               </div>
             </div>
           </div>
@@ -213,10 +185,6 @@
           </aside>
           <div class="profile__main">
             <div class="slots" id="stats"></div>
-            <div class="skills" id="skillsBox" hidden>
-              <h3>AuraSkills szintek</h3>
-              <ul class="skills__list" id="skills"></ul>
-            </div>
             <div class="profile__cards">
               <article class="mini-card">
                 <h3>Regisztráció</h3>
