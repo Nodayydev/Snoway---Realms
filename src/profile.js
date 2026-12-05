@@ -1229,6 +1229,3 @@ export async function findPlayerRecordByName(username) {
 
   return null;
 }
-```[cite: 27]
-
-Másold be a `src/profile.js` fájlba, mentsd el, majd a projekt mappájában futtasd a `git add . && git commit -m "Fix syntax error in profile.js" && git push` parancsokat[cite: 27].
