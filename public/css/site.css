@@ -506,7 +506,7 @@ button.navpill__brand,
   font-weight: 700;
 }
 
-/* Szerver állapot bento: felül teljes szélességben fő csík, alatta 2 oszlopban Verzió és Szoftver */
+/* Szerver állapot bento */
 .bento {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -925,7 +925,7 @@ dialog.login::backdrop {
   color: var(--ice);
 }
 
-/* Tulajdonos blokk — buborék és keret nélkül */
+/* Tulajdonos blokk */
 .glow {
   max-width: 1160px;
   margin: 0 auto 48px;
@@ -989,7 +989,7 @@ dialog.login::backdrop {
   gap: 12px;
 }
 
-/* Discord üzenetek — egyetlen buborék (nincs dupla keret) */
+/* Discord üzenetek */
 .dc-channel {
   background: transparent;
   border: 0;
@@ -1193,4 +1193,177 @@ dialog.login::backdrop {
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
+}
+
+/* Vizuális Minecraft Inventory Rács */
+.mc-inv-panel {
+  margin-top: 18px;
+  background: rgba(10, 18, 30, 0.82);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.mc-inv-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.mc-inv-panel__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  color: var(--text);
+}
+
+.mc-inv-panel__badge {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ice);
+  background: rgba(125, 211, 252, 0.12);
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+.mc-inv-panel__empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.mc-inv-board {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-start;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.mc-inv-gear {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mc-inv-storage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mc-inv-grid {
+  display: grid;
+  grid-template-columns: repeat(9, 44px);
+  gap: 5px;
+}
+
+.mc-inv-grid--hotbar {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.mc-slot {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background: rgba(6, 12, 22, 0.9);
+  border: 1px solid rgba(148, 197, 255, 0.2);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  transition: border-color 0.14s ease, transform 0.12s ease;
+}
+
+.mc-slot--filled:hover {
+  border-color: var(--ice);
+  transform: translateY(-1px);
+  z-index: 10;
+}
+
+.mc-slot--enchanted {
+  border-color: rgba(192, 132, 252, 0.58);
+  box-shadow: inset 0 0 10px rgba(168, 85, 247, 0.28);
+}
+
+.mc-slot__placeholder {
+  font-size: 0.62rem;
+  color: rgba(158, 180, 204, 0.48);
+  text-align: center;
+  line-height: 1.1;
+  padding: 2px;
+}
+
+.mc-slot__icon {
+  width: 30px;
+  height: 30px;
+  image-rendering: pixelated;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.mc-slot__fallback {
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  color: var(--ice);
+  text-align: center;
+}
+
+.mc-slot__count {
+  position: absolute;
+  right: 3px;
+  bottom: 2px;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.mc-slot__tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(8, 13, 24, 0.96);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 4px 9px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+  z-index: 30;
+}
+
+.mc-slot--filled:hover .mc-slot__tip {
+  opacity: 1;
+}
+
+@media (max-width: 560px) {
+  .mc-inv-grid {
+    grid-template-columns: repeat(9, 36px);
+    gap: 4px;
+  }
+  .mc-slot {
+    width: 36px;
+    height: 36px;
+  }
+  .mc-slot__icon {
+    width: 24px;
+    height: 24px;
+  }
 }
