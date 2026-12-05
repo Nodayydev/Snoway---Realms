@@ -8,7 +8,7 @@ import { rateLimit } from "express-rate-limit";
 import { config } from "./src/config.js";
 import { closePools } from "./src/db.js";
 import { authenticate, findAuth, normalizeName, MAX_PASSWORD_LENGTH } from "./src/auth.js";
-import { buildProfile, toPublicProfile } from "./src/profile.js";
+import { buildProfile, toPublicProfile, findPlayerRecordByName } from "./src/profile.js";
 import { getServerStatus } from "./src/status.js";
 import { getDiscordChannelFeed } from "./src/discord.js";
 
@@ -30,6 +30,7 @@ function securityHeaders(https) {
         "font-src": ["'self'", "https://fonts.gstatic.com"],
         "img-src": ["'self'", "data:", "https://mc-heads.net", "https://cdn.discordapp.com"],
         "connect-src": ["'self'"],
+        "frame-src": ["'self'"],
         "frame-ancestors": ["'none'"],
         "form-action": ["'self'"],
         "base-uri": ["'self'"],
@@ -94,11 +95,14 @@ const loginAccountLimiter = rateLimit({
 
 api.get("/health", (_req, res) => res.json({ ok: true }));
 
+const rawBluemapTarget = String(process.env.BLUEMAP_URL || config.site?.bluemapUrl || "").trim().replace(/\/+$/, "");
+
 api.get("/config", (_req, res) => {
   res.json({
     address: config.minecraft.publicAddress,
     discordUrl: config.site.discordUrl || null,
-    contactEmail: config.site.contactEmail || null
+    contactEmail: config.site.contactEmail || null,
+    bluemapEnabled: Boolean(rawBluemapTarget)
   });
 });
 
@@ -157,12 +161,18 @@ api.post(
 );
 
 api.get("/player/:name", async (req, res) => {
-  const publicEnabled = config.security?.publicProfiles !== false;
-  if (!publicEnabled) return res.status(404).json({ error: "Nem található." });
   const name = normalizeName(req.params.name);
   if (!name) return res.status(400).json({ error: "Érvénytelen játékosnév." });
   try {
-    const auth = await findAuth(name);
+    let auth = null;
+    try {
+      auth = await findAuth(name);
+    } catch (authErr) {
+      console.warn("[profil-auth-fallback]", authErr.message);
+    }
+    if (!auth) {
+      auth = await findPlayerRecordByName(name);
+    }
     if (!auth) return res.status(404).json({ error: "Nincs ilyen játékos." });
     res.json({ ok: true, player: toPublicProfile(await buildProfile(auth)) });
   } catch (error) {
@@ -177,6 +187,32 @@ app.use("/api", api);
 
 app.get(["/logo.png", "/IMG_0219.png"], (_req, res) => {
   res.sendFile(path.join(publicDir, "img", "snoway-logo.png"), { maxAge: "7d" });
+});
+
+app.use("/bluemap", async (req, res) => {
+  if (!rawBluemapTarget) {
+    return res.status(503).type("text/plain; charset=utf-8").send("A BlueMap nincs beállítva.");
+  }
+  try {
+    const suffix = req.url === "/" ? "/" : req.url;
+    const targetUrl = `${rawBluemapTarget}${suffix}`;
+    const upstream = await fetch(targetUrl, {
+      headers: {
+        "accept": req.headers["accept"] || "*/*",
+        "accept-encoding": "identity"
+      }
+    });
+    res.status(upstream.status);
+    const contentType = upstream.headers.get("content-type");
+    if (contentType) res.setHeader("Content-Type", contentType);
+    const cacheControl = upstream.headers.get("cache-control");
+    if (cacheControl) res.setHeader("Cache-Control", cacheControl);
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    res.send(buf);
+  } catch (error) {
+    console.error("[bluemap-proxy]", error.message);
+    res.status(502).type("text/plain; charset=utf-8").send("A BlueMap térkép jelenleg nem érhető el.");
+  }
 });
 
 app.use(express.static(publicDir, {
