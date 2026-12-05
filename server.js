@@ -10,43 +10,45 @@ import { closePools } from "./src/db.js";
 import { authenticate, findAuth, normalizeName, MAX_PASSWORD_LENGTH } from "./src/auth.js";
 import { buildProfile, toPublicProfile } from "./src/profile.js";
 import { getServerStatus } from "./src/status.js";
+import { getDiscordChannelFeed } from "./src/discord.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-// Csak a public/ mappa érhető el a böngészőből – a forráskód, a .env és a .git nem.
 const publicDir = path.join(__dirname, "public");
 
 const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", config.server.trustProxy);
 
-// ---- Biztonsági fejlécek -------------------------------------------------
-app.use(helmet({
-  contentSecurityPolicy: {
-    useDefaults: true,
-    directives: {
-      "default-src": ["'self'"],
-      "script-src": ["'self'"],
-      "style-src": ["'self'"],
-      "font-src": ["'self'"],
-      "img-src": ["'self'", "data:", "https://mc-heads.net"],
-      "connect-src": ["'self'"],
-      "frame-ancestors": ["'none'"],
-      "form-action": ["'self'"],
-      "base-uri": ["'self'"],
-      "object-src": ["'none'"],
-      // Lokális http-s fejlesztésnél ne kényszerítsen https-t.
-      "upgrade-insecure-requests": config.isProduction ? [] : null
-    }
-  },
-  strictTransportSecurity: config.isProduction ? { maxAge: 15552000, includeSubDomains: false } : false,
-  referrerPolicy: { policy: "strict-origin-when-cross-origin" }
-}));
+function securityHeaders(https) {
+  return helmet({
+    contentSecurityPolicy: {
+      useDefaults: true,
+      directives: {
+        "default-src": ["'self'"],
+        "script-src": ["'self'"],
+        "style-src": ["'self'"],
+        "font-src": ["'self'"],
+        "img-src": ["'self'", "data:", "https://mc-heads.net", "https://cdn.discordapp.com"],
+        "connect-src": ["'self'"],
+        "frame-ancestors": ["'none'"],
+        "form-action": ["'self'"],
+        "base-uri": ["'self'"],
+        "object-src": ["'none'"],
+        "upgrade-insecure-requests": https ? [] : null
+      }
+    },
+    strictTransportSecurity: https ? { maxAge: 15552000, includeSubDomains: false } : false,
+    referrerPolicy: { policy: "strict-origin-when-cross-origin" }
+  });
+}
+const httpsHeaders = securityHeaders(true);
+const httpHeaders = securityHeaders(false);
+app.use((req, res, next) => (config.isProduction && req.secure ? httpsHeaders : httpHeaders)(req, res, next));
 app.use((_req, res, next) => {
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
   next();
 });
 
-// ---- API ----------------------------------------------------------------
 const api = express.Router();
 
 if (config.server.corsOrigins.length) {
@@ -71,7 +73,6 @@ api.use(rateLimit({
 const loginWindowMs = config.security.loginWindowMinutes * 60_000;
 const loginLimitText = `Túl sok sikertelen belépés. Próbáld újra ${config.security.loginWindowMinutes} perc múlva.`;
 
-// IP-címenként: a sikertelen próbálkozások számítanak.
 const loginIpLimiter = rateLimit({
   windowMs: loginWindowMs,
   limit: config.security.loginMaxPerIp,
@@ -81,7 +82,6 @@ const loginIpLimiter = rateLimit({
   message: rateLimitMessage(loginLimitText)
 });
 
-// Fiókonként: több IP-ről érkező (elosztott) jelszópróbálgatás ellen.
 const loginAccountLimiter = rateLimit({
   windowMs: loginWindowMs,
   limit: config.security.loginMaxPerAccount,
@@ -108,6 +108,24 @@ api.get("/server-status", async (_req, res) => {
   } catch (error) {
     console.error("[státusz]", error.message);
     res.status(502).json({ error: "Nem sikerült lekérni a Minecraft szerver állapotát." });
+  }
+});
+
+api.get("/content/story", async (_req, res) => {
+  try {
+    res.json(await getDiscordChannelFeed("story"));
+  } catch (error) {
+    console.error("[discord-történet]", error.message);
+    res.status(502).json({ error: "Nem sikerült betölteni a Discord-bejegyzéseket." });
+  }
+});
+
+api.get("/content/handbook", async (_req, res) => {
+  try {
+    res.json(await getDiscordChannelFeed("handbook"));
+  } catch (error) {
+    console.error("[discord-kézikönyv]", error.message);
+    res.status(502).json({ error: "Nem sikerült betölteni a kézikönyv tartalmát." });
   }
 });
 
@@ -156,7 +174,6 @@ api.use((_req, res) => res.status(404).json({ error: "Nem található." }));
 
 app.use("/api", api);
 
-// ---- Statikus oldal -----------------------------------------------------
 app.get(["/logo.png", "/IMG_0219.png"], (_req, res) => {
   res.sendFile(path.join(publicDir, "img", "snoway-logo.png"), { maxAge: "7d" });
 });
@@ -166,7 +183,6 @@ app.use(express.static(publicDir, {
   index: "index.html",
   redirect: false,
   setHeaders(res, filePath) {
-    // Képek és betűk ritkán változnak; a HTML/CSS/JS-t a böngésző mindig újraellenőrzi.
     if (/\.(woff2|png|webp|svg)$/i.test(filePath)) res.setHeader("Cache-Control", "public, max-age=604800");
     else res.setHeader("Cache-Control", "no-cache");
   }
@@ -174,7 +190,6 @@ app.use(express.static(publicDir, {
 
 app.use((_req, res) => res.status(404).sendFile(path.join(publicDir, "404.html")));
 
-// Hibakezelő: soha nem küld stack trace-t a böngészőnek.
 // eslint-disable-next-line no-unused-vars
 app.use((error, req, res, _next) => {
   const status = Number(error.status || error.statusCode) || 500;
@@ -186,7 +201,6 @@ app.use((error, req, res, _next) => {
   res.status(status).type("text/plain; charset=utf-8").send(message);
 });
 
-// ---- Indítás és leállítás ------------------------------------------------
 const server = app.listen(config.server.port, config.server.host, () => {
   console.log(`Snoway web + API: http://${config.server.host}:${config.server.port}`);
 });

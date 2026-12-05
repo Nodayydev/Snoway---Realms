@@ -11,16 +11,16 @@
   "scripts": {
     "start": "node server.js",
     "dev": "NODE_ENV=development node --watch server.js",
-    "check": "node --check server.js && node --check src/config.js && node --check src/db.js && node --check src/auth.js && node --check src/profile.js && node --check src/status.js && node --check public/js/main.js && node --check public/js/kezikonyv.js",
+    "check": "node --check server.js && node --check src/config.js && node --check src/db.js && node --check src/auth.js && node --check src/profile.js && node --check src/status.js && node --check src/discord.js && node --check public/js/main.js && node --check public/js/kezikonyv.js",
     "audit": "npm audit --omit=dev"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
-    "cors": "^2.8.5",
-    "dotenv": "^17.2.3",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
     "express": "^4.22.3",
-    "express-rate-limit": "^8.2.1",
-    "helmet": "^8.1.0",
-    "mysql2": "^3.15.3"
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
+    "mysql2": "^3.26.1"
   }
 }
