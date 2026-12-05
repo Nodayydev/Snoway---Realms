@@ -525,21 +525,30 @@ const dbPools = [
   { name: "economy", pool: economyDb }
 ];
 
-async function findTableAcrossDbs(pattern) {
-  const key = `all:${pattern}`;
+async function findAllTablesAcrossDbs(pattern) {
+  const key = `list:${pattern}`;
   if (tableCache.has(key)) return tableCache.get(key);
+  const matches = [];
   for (const entry of dbPools) {
     try {
       const [tables] = await entry.pool.query("SHOW TABLES LIKE ?", [pattern]);
-      if (tables && tables[0]) {
-        const found = { dbName: entry.name, pool: entry.pool, table: String(Object.values(tables[0])[0]) };
-        tableCache.set(key, found);
-        return found;
+      for (const tRow of tables || []) {
+        matches.push({ dbName: entry.name, pool: entry.pool, table: String(Object.values(tRow)[0]) });
       }
     } catch { /* ignore */ }
   }
-  tableCache.set(key, null);
-  return null;
+  tableCache.set(key, matches);
+  return matches;
+}
+
+async function findTableAcrossDbs(pattern) {
+  const matches = await findAllTablesAcrossDbs(pattern);
+  if (!matches.length) return null;
+  // Prefer exact/non-gamemode inventory table if multiple match
+  const preferred = matches.find(m => m.table.toLowerCase() === "databridge_inventories")
+    || matches.find(m => !m.table.toLowerCase().includes("gamemode"))
+    || matches[0];
+  return preferred;
 }
 
 async function findTable(pattern) {
@@ -567,7 +576,7 @@ async function getMineBlockPlaced(uuids, username) {
       }
     }
 
-    let fallbackTbl = await findTableAcrossDbs("%mineblock%");
+    let fallbackTbl = await findTableAcrossDbs("mb_blocks").then(r => r || findTableAcrossDbs("%mineblock%"));
     if (!fallbackTbl) fallbackTbl = await findTableAcrossDbs("%block%placed%");
     if (!fallbackTbl) fallbackTbl = await findTableAcrossDbs("%placed%block%");
     if (!fallbackTbl) {
@@ -944,9 +953,41 @@ function parseDataBridgeBlobArray(blob, expectedLength) {
 async function getInventoryDetails(uuids, username) {
   const cleans = uuids.map(normalizeUuidClean).filter(Boolean);
   try {
-    const found = await findTableAcrossDbs("databridge%inv%");
-    if (!found) return null;
-    const { pool: db, table } = found;
+    const candidates = await findAllTablesAcrossDbs("databridge%inv%");
+    if (!candidates.length) return null;
+    // Sort so databridge_inventories comes before databridge_gamemode_inventories
+    const ordered = [...candidates].sort((a, b) => {
+      const aScore = a.table.toLowerCase() === "databridge_inventories" ? 0 : (a.table.toLowerCase().includes("gamemode") ? 2 : 1);
+      const bScore = b.table.toLowerCase() === "databridge_inventories" ? 0 : (b.table.toLowerCase().includes("gamemode") ? 2 : 1);
+      return aScore - bScore;
+    });
+
+    for (const { pool: db, table } of ordered) {
+      const [cols] = await db.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
+      const colNames = cols.map(c => String(c.Field).toLowerCase());
+      const whereParts = [];
+      const params = [];
+      if (cleans.length) {
+        const ph = cleans.map(() => "?").join(", ");
+        for (const uCol of ["uuid", "player_uuid", "id"]) {
+          if (colNames.includes(uCol)) {
+            whereParts.push(`REPLACE(LOWER(${escapeId(uCol)}), '-', '') IN (${ph})`);
+            params.push(...cleans);
+          }
+        }
+      }
+      for (const nameCol of ["username", "player_name", "name", "nickname"]) {
+        if (colNames.includes(nameCol) && username) {
+          whereParts.push(`LOWER(${escapeId(nameCol)}) = ?`);
+          params.push(username.toLowerCase());
+        }
+      }
+      if (!whereParts.length) continue;
+      const [rows] = await db.query(
+        `SELECT * FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")} LIMIT 15`,
+        params
+      );
+      if (!rows || !rows.length) continue;
     const [cols] = await db.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
     const colNames = cols.map(c => String(c.Field).toLowerCase());
     const whereParts = [];
@@ -1004,16 +1045,20 @@ async function getInventoryDetails(uuids, username) {
       })()
     ) : null;
 
-    const nonEmptyCount = [...slots, ...armor, offhand].filter(Boolean).length;
+      const nonEmptyCount = [...slots, ...armor, offhand].filter(Boolean).length;
 
-    return {
-      hasInventory: nonEmptyCount > 0,
-      itemCount: nonEmptyCount,
-      slots,
-      armor,
-      offhand,
-      lastUpdated: row.last_updated || null
-    };
+      if (nonEmptyCount > 0 || table.toLowerCase() === "databridge_inventories") {
+        return {
+          hasInventory: nonEmptyCount > 0,
+          itemCount: nonEmptyCount,
+          slots,
+          armor,
+          offhand,
+          lastUpdated: row.last_updated || null
+        };
+      }
+    }
+    return null;
   } catch (error) {
     warn("inventory", error);
     return null;
