@@ -754,6 +754,22 @@
 
     if (!inventory || !Array.isArray(inventory.slots)) {
       invWrap.append(el("p", "mc-inv-panel__empty", "Nincs mentett inventory adat ehhez a játékoshoz."));
+      if (currentPlayer?._debug) {
+        const det = document.createElement("details");
+        det.style.marginTop = "10px";
+        det.style.fontSize = "0.78rem";
+        det.style.color = "var(--muted)";
+        const sum = document.createElement("summary");
+        sum.textContent = "Adatbázis diagnosztika (táblák & oszlopok)";
+        sum.style.cursor = "pointer";
+        const pre = document.createElement("pre");
+        pre.style.whiteSpace = "pre-wrap";
+        pre.style.wordBreak = "break-all";
+        pre.style.marginTop = "6px";
+        pre.textContent = JSON.stringify(currentPlayer._debug, null, 2);
+        det.append(sum, pre);
+        invWrap.append(det);
+      }
       return;
     }
 
