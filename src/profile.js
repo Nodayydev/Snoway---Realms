@@ -549,9 +549,24 @@ async function findTable(pattern) {
 
 async function getMineBlockPlaced(uuids, username) {
   const cleans = uuids.map(normalizeUuidClean).filter(Boolean);
+  const variants = expandUuidVariants(uuids);
   try {
-    const found = await findTableAcrossDbs("%mineblock%");
-    if (!found) return null;
+    let found = await findTableAcrossDbs("%mineblock%");
+    if (!found) found = await findTableAcrossDbs("%block%placed%");
+    if (!found) found = await findTableAcrossDbs("%placed%block%");
+    if (!found) {
+      // Check ajlb block/place tables
+      const ajlb = await findTableAcrossDbs("ajlb_%place%");
+      if (ajlb && variants.length) {
+        const ph = variants.map(() => "?").join(", ");
+        const [rows] = await ajlb.pool.query(
+          `SELECT value FROM ${escapeId(ajlb.table)} WHERE LOWER(id) IN (${ph}) ORDER BY value DESC LIMIT 1`,
+          variants
+        );
+        if (rows[0]?.value != null) return num(rows[0].value);
+      }
+      return null;
+    }
     const { pool: db, table } = found;
     const [cols] = await db.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
     const colNames = cols.map(c => String(c.Field).toLowerCase());
@@ -902,25 +917,30 @@ async function getInventoryDetails(uuids, username) {
       params
     );
     if (!rows || !rows[0]) return null;
+    const pickInvCol = (r) => r.inventory_blob ?? r.inventory ?? r.contents ?? r.items ?? r.data ?? null;
+    const pickArmorCol = (r) => r.armor_blob ?? r.armor ?? r.equipment ?? null;
+    const pickOffhandCol = (r) => r.offhand_blob ?? r.offhand ?? r.extra_slots ?? null;
+
     const hasNonEmptyBlob = (val) => {
       if (!val) return false;
       const s = Buffer.isBuffer(val) ? val.toString("utf8").trim() : String(val).trim();
       return s.length > 4 && s !== "[]" && s !== "{}" && s.toLowerCase() !== "null";
     };
     const bestRow = rows.find(r =>
-      hasNonEmptyBlob(r.inventory_blob) ||
-      hasNonEmptyBlob(r.armor_blob) ||
-      hasNonEmptyBlob(r.offhand_blob) ||
-      hasNonEmptyBlob(r.enderchest_blob)
+      hasNonEmptyBlob(pickInvCol(r)) ||
+      hasNonEmptyBlob(pickArmorCol(r)) ||
+      hasNonEmptyBlob(pickOffhandCol(r)) ||
+      hasNonEmptyBlob(r.enderchest_blob ?? r.enderchest)
     ) || rows[0];
     const row = bestRow;
 
-    const slots = parseDataBridgeBlobArray(row.inventory_blob, 36);
-    const armor = parseDataBridgeBlobArray(row.armor_blob, 4);
-    const offhand = row.offhand_blob ? decodeDataBridgeItemSlot(
+    const slots = parseDataBridgeBlobArray(pickInvCol(row), 36);
+    const armor = parseDataBridgeBlobArray(pickArmorCol(row), 4);
+    const rawOff = pickOffhandCol(row);
+    const offhand = rawOff ? decodeDataBridgeItemSlot(
       (() => {
         try {
-          const txt = Buffer.isBuffer(row.offhand_blob) ? row.offhand_blob.toString("utf8") : String(row.offhand_blob);
+          const txt = Buffer.isBuffer(rawOff) ? rawOff.toString("utf8") : String(rawOff);
           const p = JSON.parse(txt);
           return Array.isArray(p) ? p[0] : p;
         } catch {
