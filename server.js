@@ -22,17 +22,19 @@ app.set("trust proxy", config.server.trustProxy);
 
 function securityHeaders(https) {
   return helmet({
+    xFrameOptions: false,
     contentSecurityPolicy: {
       useDefaults: true,
       directives: {
         "default-src": ["'self'"],
-        "script-src": ["'self'"],
-        "style-src": ["'self'", "https://fonts.googleapis.com"],
+        "script-src": ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+        "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         "font-src": ["'self'", "https://fonts.gstatic.com"],
-        "img-src": ["'self'", "data:", "https://mc-heads.net", "https://cdn.discordapp.com"],
-        "connect-src": ["'self'"],
+        "img-src": ["'self'", "data:", "blob:", "https://mc-heads.net", "https://cdn.discordapp.com"],
+        "connect-src": ["'self'", "ws:", "wss:"],
+        "worker-src": ["'self'", "blob:"],
         "frame-src": ["'self'"],
-        "frame-ancestors": ["'none'"],
+        "frame-ancestors": ["'self'"],
         "form-action": ["'self'"],
         "base-uri": ["'self'"],
         "object-src": ["'none'"],
@@ -212,6 +214,7 @@ app.use("/bluemap", async (req, res) => {
       }
     });
     res.status(upstream.status);
+    res.removeHeader("X-Frame-Options");
     const contentType = upstream.headers.get("content-type");
     if (contentType) res.setHeader("Content-Type", contentType);
     const cacheControl = upstream.headers.get("cache-control");
