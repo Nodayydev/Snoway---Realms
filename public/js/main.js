@@ -426,53 +426,144 @@
   function startSnow() {
     const canvas = $("#snow");
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    let flakes = [], width = 0, height = 0, running = !reduceMotion, visible = true, frame = 0;
+    const ctx = canvas.getContext("2d", { alpha: true });
+    if (!ctx) return;
+
+    let flakes = [];
+    let cssWidth = 0;
+    let cssHeight = 0;
+    let scale = 1;
+    let running = !reduceMotion;
+    let visible = true;
+    let frame = 0;
+    let lastTime = 0;
+
+    function createFlake(w, h, randomY = true) {
+      const large = Math.random() < 0.25;
+      return {
+        x: Math.random() * w,
+        y: randomY ? Math.random() * h : -(large ? 6 : 3),
+        size: large ? 5.5 : 3,
+        speedY: large ? (28 + Math.random() * 22) : (16 + Math.random() * 18),
+        driftSpeed: 0.8 + Math.random() * 1.1,
+        driftAmp: large ? 12 : 7,
+        phase: Math.random() * Math.PI * 2,
+        large
+      };
+    }
 
     function resize() {
       const rect = canvas.getBoundingClientRect();
-      const scale = Math.min(window.devicePixelRatio || 1, 2);
-      width = Math.round(rect.width * scale);
-      height = Math.round(rect.height * scale);
-      canvas.width = width;
-      canvas.height = height;
-      const count = Math.round(Math.min(90, (rect.width * rect.height) / 14000));
-      flakes = Array.from({ length: count }, () => ({
-        x: Math.random() * width,
-        y: Math.random() * height,
-        size: (Math.random() < 0.25 ? 4 : 2) * scale * 1.5,
-        speed: (0.25 + Math.random() * 0.6) * scale,
-        drift: Math.random() * Math.PI * 2
-      }));
+      cssWidth = Math.max(1, rect.width);
+      cssHeight = Math.max(1, rect.height);
+      scale = Math.min(window.devicePixelRatio || 1, 1.5);
+
+      const targetWidth = Math.round(cssWidth * scale);
+      const targetHeight = Math.round(cssHeight * scale);
+      if (canvas.width !== targetWidth) canvas.width = targetWidth;
+      if (canvas.height !== targetHeight) canvas.height = targetHeight;
+
+      const targetCount = Math.max(18, Math.min(75, Math.round((cssWidth * cssHeight) / 16000)));
+      if (flakes.length === 0) {
+        flakes = Array.from({ length: targetCount }, () => createFlake(cssWidth, cssHeight, true));
+      } else if (flakes.length > targetCount) {
+        flakes.length = targetCount;
+      } else {
+        while (flakes.length < targetCount) {
+          flakes.push(createFlake(cssWidth, cssHeight, true));
+        }
+      }
+
       draw();
     }
 
     function draw() {
-      ctx.clearRect(0, 0, width, height);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+      ctx.fillStyle = "rgba(200,228,255,.55)";
+      ctx.beginPath();
       for (const flake of flakes) {
-        ctx.fillStyle = flake.size > 5 ? "rgba(238,246,255,.85)" : "rgba(200,228,255,.55)";
-        ctx.fillRect(Math.round(flake.x), Math.round(flake.y), Math.round(flake.size), Math.round(flake.size));
+        if (!flake.large) {
+          const x = flake.x + Math.sin(flake.phase) * flake.driftAmp;
+          ctx.rect(x, flake.y, flake.size, flake.size);
+        }
       }
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(238,246,255,.85)";
+      ctx.beginPath();
+      for (const flake of flakes) {
+        if (flake.large) {
+          const x = flake.x + Math.sin(flake.phase) * flake.driftAmp;
+          ctx.rect(x, flake.y, flake.size, flake.size);
+        }
+      }
+      ctx.fill();
     }
 
-    function tick() {
+    function tick(now) {
       frame = 0;
-      if (!running || !visible || document.hidden) return;
-      for (const flake of flakes) {
-        flake.y += flake.speed;
-        flake.drift += 0.01;
-        flake.x += Math.sin(flake.drift) * 0.3;
-        if (flake.y > height) { flake.y = -flake.size; flake.x = Math.random() * width; }
+      if (!running || !visible || document.hidden) {
+        lastTime = 0;
+        return;
       }
+
+      if (!lastTime) lastTime = now;
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      for (const flake of flakes) {
+        flake.y += flake.speedY * dt;
+        flake.phase += flake.driftSpeed * dt;
+        if (flake.y > cssHeight + 8) {
+          flake.y = -flake.size - 2;
+          flake.x = Math.random() * cssWidth;
+          flake.phase = Math.random() * Math.PI * 2;
+        }
+      }
+
       draw();
       frame = requestAnimationFrame(tick);
     }
-    const kick = () => { if (!frame && !running) frame = requestAnimationFrame(tick); };
 
-    new IntersectionObserver(entries => { visible = entries[0].isIntersecting; kick(); }).observe(canvas);
-    document.addEventListener("visibilitychange", kick);
+    const kick = () => {
+      if (running && visible && !document.hidden && !frame) {
+        lastTime = 0;
+        frame = requestAnimationFrame(tick);
+      }
+    };
+
+    new IntersectionObserver(entries => {
+      visible = Boolean(entries[0]?.isIntersecting);
+      kick();
+    }).observe(canvas);
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        lastTime = 0;
+        if (frame) {
+          cancelAnimationFrame(frame);
+          frame = 0;
+        }
+      } else {
+        kick();
+      }
+    });
+
+    let lastWidth = window.innerWidth;
     let resizeTimer;
-    window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 150); });
+    window.addEventListener("resize", () => {
+      const nextWidth = window.innerWidth;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (Math.abs(nextWidth - lastWidth) > 2 || flakes.length === 0) {
+          lastWidth = nextWidth;
+        }
+        resize();
+      }, 150);
+    });
+
     resize();
     kick();
   }
