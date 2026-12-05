@@ -279,49 +279,14 @@
       if (channelLink && channelLink.getAttribute("href") && channelLink.getAttribute("href") !== "#") {
         channelLink.hidden = false;
       }
-      const items = Array.isArray(data.items) ? data.items : [];
-      if (!items.length) {
-        feed.replaceChildren(el("p", "dc-empty", "Jelenleg nincs megjeleníthető Discord-üzenet."));
-        return;
+      const items = Array.isArray(data.items) ? data.items.slice(-5).reverse() : [];
+      if (window.SnowayDiscord?.renderDiscordChannel) {
+        window.SnowayDiscord.renderDiscordChannel(feed, {
+          channelName: data.channelName || "történet",
+          items,
+          emptyText: "Jelenleg nincs megjeleníthető Discord-üzenet."
+        });
       }
-
-      const channelBox = el("div", "dc-channel");
-      const channelHeader = el("div", "dc-channel__bar");
-      const hash = el("span", "dc-channel__hash", "#");
-      const chName = el("span", "dc-channel__name", "történet");
-      channelHeader.append(hash, chName);
-
-      const messageList = el("div", "dc-messages");
-      const rows = items.slice(-5).reverse().map(item => {
-        const row = el("article", "dc-msg");
-        const avatar = el("img", "dc-msg__avatar");
-        avatar.src = "/img/server-icon.png";
-        avatar.alt = "";
-        avatar.width = 40;
-        avatar.height = 40;
-        avatar.loading = "lazy";
-
-        const content = el("div", "dc-msg__content");
-        const stamp = formatDiscordTime(item.timestamp);
-        if (stamp) {
-          const meta = el("div", "dc-msg__meta");
-          meta.append(el("time", "dc-msg__time", stamp));
-          content.append(meta);
-        }
-
-        const bodyWrap = el("div", "dc-msg__body");
-        if (item.body) {
-          appendDiscordMarkdown(bodyWrap, item.body);
-        }
-        content.append(bodyWrap);
-
-        row.append(avatar, content);
-        return row;
-      });
-
-      messageList.replaceChildren(...rows);
-      channelBox.append(channelHeader, messageList);
-      feed.replaceChildren(channelBox);
     } catch (error) {
       feed.replaceChildren(el("p", "dc-empty", error.message || "Nem sikerült betölteni a Discord-üzeneteket."));
     }
