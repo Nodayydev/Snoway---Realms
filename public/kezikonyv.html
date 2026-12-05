@@ -3,90 +3,54 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Kézikönyv — Snoway - Realms</title>
-  <meta name="description" content="A Snoway - Realms szerver szabályzata és tudnivalói.">
+  <meta name="theme-color" content="#07111d">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Játékos Kézikönyv · Snoway Realms</title>
   <link rel="icon" type="image/svg+xml" href="/img/favicon.svg">
   <link rel="stylesheet" href="/css/site.css">
+  <script src="/js/kezikonyv.js" defer></script>
 </head>
 <body>
-  <a class="skip-link" href="#tartalom">Ugrás a tartalomra</a>
-
   <header class="topbar">
-    <nav class="navpill" aria-label="Fő navigáció">
-      <a class="btn btn--ghost btn--small navpill__login" href="/">← Főoldal</a>
-      <a class="navpill__brand" href="/">Snoway</a>
+    <nav class="navpill" aria-label="Kézikönyv menü">
+      <a class="navpill__brand" href="/">Snoway Realms</a>
       <ul class="navpill__links">
-        <li><a href="/">Főoldal</a></li>
-        <li><a href="#szabalyzat">Szabályzat</a></li>
-        <li><a href="#informaciok">Információk</a></li>
+        <li><a href="/#szerver">Szerver</a></li>
         <li><a href="/#tortenet">Üzenetek</a></li>
         <li><a href="/#bluemap">BlueMap</a></li>
+        <li><a href="/kezikonyv" aria-current="page">Kézikönyv</a></li>
       </ul>
-      <button class="navpill__menu" id="menuButton" type="button" aria-label="Menü megnyitása" aria-expanded="false" aria-controls="drawer">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
-      </button>
     </nav>
   </header>
 
-  <div class="scrim" id="scrim" hidden></div>
-  <aside class="drawer" id="drawer" hidden aria-label="Mobil menü">
-    <button class="icon-btn drawer__close" id="drawerClose" type="button" aria-label="Menü bezárása">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.3 19.71 2.89 18.3 9.17 12 2.89 5.71 4.3 4.29l6.29 6.3 6.29-6.3z"/></svg>
-    </button>
-    <a href="/">Főoldal</a>
-    <a href="#szabalyzat">Szabályzat</a>
-    <a href="#informaciok">Információk</a>
-    <a href="/#tortenet">Üzenetek</a>
-    <a href="/#bluemap">BlueMap</a>
-  </aside>
-
-  <section class="hero hero--center hero--short" aria-labelledby="handbookTitle">
-    <canvas class="hero__snow" id="snow" aria-hidden="true"></canvas>
-    <div class="hero__inner">
-      <p class="hero__kicker">Snoway - Realms</p>
-      <h1 class="hero__title" id="handbookTitle">Kézikönyv</h1>
-      <p class="hero__lead">A szerver szabályai és minden fontos tudnivaló egy helyen.</p>
-    </div>
-    <div class="hero__ridges" aria-hidden="true"></div>
-  </section>
-
-  <main class="page handbook" id="tartalom">
-    <section class="block" id="szabalyzat" aria-labelledby="rulesTitle">
-      <h2 class="section-title" id="rulesTitle">Szabályzat</h2>
-      <div id="rulesList">
-        <article class="entry">
-          <h3>Alapszabályok</h3>
-          <p>Tiszteld a többi játékost, ne csalj, és ne használd ki a játék hibáit.</p>
-        </article>
+  <main class="page" style="padding-top: 28px;">
+    <section class="block">
+      <div class="section-head">
+        <h1 class="section-title">Játékos Kézikönyv</h1>
+        <a class="btn btn--ghost btn--small" href="/">← Vissza a főoldalra</a>
       </div>
+      <p class="hero__lead" id="handbookStatus">Szabályzat és szerver információk betöltése a Discordról…</p>
     </section>
 
-    <section class="block" id="informaciok" aria-labelledby="infoTitle">
-      <h2 class="section-title" id="infoTitle">Információk</h2>
-      <div id="infoList">
-        <article class="entry">
-          <h3>Csatlakozás</h3>
-          <p>A szerver címe: play.snoway.hu. Az első belépéskor regisztrálj a /register paranccsal.</p>
-        </article>
+    <section class="block" id="rulesSection" hidden>
+      <div class="section-head">
+        <h2 class="section-title" id="rulesTitle">Szabályzat</h2>
       </div>
+      <div id="rulesFeed" class="story-list"></div>
     </section>
 
-    <section class="block handbook__end" aria-label="További segítség">
-      <p>Kérdésed van vagy segítségre van szükséged?</p>
-      <a class="btn btn--discord" data-discord data-discord-link href="#" target="_blank" rel="noopener noreferrer" hidden>Discord szerver</a>
-      <p data-contact hidden>Kapcsolat: <a data-contact-link href="#">—</a></p>
-      <a class="btn btn--ice" href="/">Vissza a főoldalra</a>
+    <section class="block" id="infoSection" hidden>
+      <div class="section-head">
+        <h2 class="section-title" id="infoTitle">Információk</h2>
+      </div>
+      <div id="infoFeed" class="story-list"></div>
     </section>
   </main>
 
   <footer class="footer">
     <div class="footer__inner">
-      <div><strong>Snoway - Realms</strong> · <span data-address>play.snoway.hu</span></div>
-      <div class="footer__note">Nem hivatalos Minecraft-szolgáltatás. A Minecraft a Mojang AB védjegye.</div>
+      <p><strong>Snoway Realms</strong> – play.snoway.hu</p>
     </div>
   </footer>
-
-  <script src="/js/discord-ui.js" defer></script>
-  <script src="/js/handbook.js" defer></script>
 </body>
 </html>
