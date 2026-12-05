@@ -345,34 +345,27 @@ button.navpill__brand,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 112px 20px 92px;
+  padding: 124px 20px 110px;
   overflow: hidden;
   background-color: #080d14;
   background-image:
-    linear-gradient(180deg, rgba(7, 17, 29, 0.14) 0%, rgba(7, 17, 29, 0.18) 82%, var(--bg) 100%),
-    url("/img/hero-bg.webp"),
-    url("/img/hero-bg.png"),
-    url("/img/hero.png");
-  background-position: center bottom, center center, center center, center center;
-  background-size: 100% 100%, cover, cover, cover;
+    linear-gradient(180deg, rgba(7, 17, 29, 0.12) 0%, rgba(7, 17, 29, 0.16) 86%, var(--bg) 100%),
+    url("/img/ridges.svg");
+  background-position: center bottom, center bottom;
+  background-size: 100% 100%, cover;
   background-repeat: no-repeat;
 }
 
 @media (min-width: 900px) {
   .hero {
-    min-height: 100svh;
-    padding-top: 118px;
-    padding-bottom: 96px;
+    min-height: 92vh;
+    padding-top: 136px;
+    padding-bottom: 120px;
     background-image:
-      linear-gradient(180deg, rgba(7, 17, 29, 0.10) 0%, rgba(7, 17, 29, 0.14) 85%, var(--bg) 100%),
-      url("/img/hero-bg.webp"),
-      url("/img/hero-bg.png"),
-      url("/img/hero.png"),
-      url("/img/hero-bg.webp"),
-      url("/img/hero-bg.png"),
-      url("/img/hero.png");
-    background-position: center bottom, center center, center center, center center, center center, center center, center center;
-    background-size: 100% 100%, contain, contain, contain, cover, cover, cover;
+      linear-gradient(180deg, rgba(7, 17, 29, 0.08) 0%, rgba(7, 17, 29, 0.12) 88%, var(--bg) 100%),
+      url("/img/ridges.svg");
+    background-position: center bottom, center bottom;
+    background-size: 100% 100%, 100% auto;
   }
 }
 
@@ -467,8 +460,8 @@ button.navpill__brand,
   left: 0;
   right: 0;
   bottom: 0;
-  height: 76px;
-  background: url("/img/ridges.svg") bottom center / 100% 100% no-repeat, linear-gradient(180deg, transparent, rgba(8, 13, 20, 0.94));
+  height: 64px;
+  background: linear-gradient(180deg, transparent, rgba(8, 13, 20, 0.92));
   pointer-events: none;
 }
 
