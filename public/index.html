@@ -258,7 +258,7 @@
   </footer>
 
   <dialog class="login" id="loginDialog" aria-labelledby="loginTitle">
-    <form class="login__form" id="loginForm" method="dialog" novalidate>
+    <form class="login__form" id="loginForm" action="javascript:void(0)" novalidate>
       <div class="login__head">
         <h2 id="loginTitle">Játékos belépés</h2>
         <button class="icon-btn" type="button" id="loginClose" aria-label="Bezárás">
@@ -272,7 +272,7 @@
       <label class="field">Jelszó
         <input name="password" type="password" autocomplete="current-password" maxlength="128" required>
       </label>
-      <button class="btn btn--ice btn--block" type="submit">Belépés</button>
+      <button class="btn btn--ice btn--block" id="loginSubmitBtn" type="submit">Belépés</button>
       <p class="login__message" id="loginMessage" role="alert" aria-live="assertive"></p>
     </form>
   </dialog>
