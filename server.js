@@ -157,7 +157,8 @@ api.post(
 );
 
 api.get("/player/:name", async (req, res) => {
-  if (!config.security.publicProfiles) return res.status(404).json({ error: "Nem található." });
+  const publicEnabled = config.security?.publicProfiles !== false;
+  if (!publicEnabled) return res.status(404).json({ error: "Nem található." });
   const name = normalizeName(req.params.name);
   if (!name) return res.status(400).json({ error: "Érvénytelen játékosnév." });
   try {
