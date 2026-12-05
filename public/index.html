@@ -33,6 +33,14 @@
       <button class="navpill__menu" id="menuButton" type="button" aria-label="Menü elrejtése" aria-expanded="true" aria-controls="navLinks">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v2H2zm0 4h12v2H2zm0 4h12v2H2z"/></svg>
       </button>
+      <div class="navbubble" id="navBubble" hidden role="menu" aria-label="Gyorsmenü">
+        <div class="navbubble__scroll">
+          <a href="#szerver" role="menuitem">Szerver</a>
+          <a href="#bluemap" role="menuitem">BlueMap</a>
+          <a href="#tortenet" role="menuitem">Üzenetek</a>
+          <a href="/kezikonyv" role="menuitem">Kézikönyv</a>
+        </div>
+      </div>
     </nav>
   </header>
 
@@ -75,10 +83,6 @@
                 <p class="server-row__count" id="playerCount">…</p>
                 <span class="signal" id="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
               </div>
-            </div>
-            <div class="big-count">
-              <p class="big-count__number" id="bigCount">–</p>
-              <p class="big-count__label"><span class="dot" id="bigDot"></span> <span id="bigLabel">játékos online most</span></p>
             </div>
             <ul class="heads" id="onlineHeads" aria-label="Most online játékosok"></ul>
             <button class="icon-btn bento__refresh" id="refreshButton" type="button" aria-label="Szerverállapot frissítése">
