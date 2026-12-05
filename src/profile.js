@@ -1,5 +1,5 @@
 import { config } from "./config.js";
-import { economyDb, worldDb, escapeId } from "./db.js";
+import { economyDb, loginDb, worldDb, escapeId } from "./db.js";
 
 const t = config.tables;
 
@@ -27,7 +27,7 @@ function warn(scope, error) {
 async function resolveSkinKey(uuid, username) {
   const [, clean] = uuidPair(uuid);
   try {
-    const [cols] = await worldDb.query("SHOW COLUMNS FROM `sr_players`");
+    const [cols] = await loginDb.query("SHOW COLUMNS FROM `sr_players`");
     const colNames = cols.map(c => String(c.Field).toLowerCase());
 
     const whereParts = [];
@@ -45,7 +45,7 @@ async function resolveSkinKey(uuid, username) {
     }
 
     if (whereParts.length > 0) {
-      const [rows] = await worldDb.query(
+      const [rows] = await loginDb.query(
         `SELECT * FROM \`sr_players\` WHERE ${whereParts.join(" OR ")} LIMIT 1`,
         params
       );
@@ -191,6 +191,53 @@ async function findTable(pattern) {
   return name;
 }
 
+async function getMineBlockPlaced(uuid, username) {
+  const [a, b] = uuidPair(uuid);
+  const [, clean] = [a, b];
+  try {
+    const table = await findTable("%mineblock%");
+    if (!table) return null;
+    const [cols] = await worldDb.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
+    const colNames = cols.map(c => String(c.Field).toLowerCase());
+
+    const whereParts = [];
+    const params = [];
+    for (const uuidCol of ["uuid", "player_uuid", "owner_uuid", "creator_uuid", "id"]) {
+      if (colNames.includes(uuidCol)) {
+        whereParts.push(`REPLACE(LOWER(${escapeId(uuidCol)}), '-', '') IN (?, ?)`);
+        params.push(clean, clean);
+      }
+    }
+    for (const nameCol of ["username", "player_name", "nickname", "owner", "player"]) {
+      if (colNames.includes(nameCol)) {
+        whereParts.push(`LOWER(${escapeId(nameCol)}) = ?`);
+        params.push(username.toLowerCase());
+      }
+    }
+    if (!whereParts.length) return null;
+
+    const countCol = ["blocks_placed", "placed_blocks", "placed", "count", "total", "amount", "value"]
+      .find(col => colNames.includes(col));
+
+    if (countCol) {
+      const [rows] = await worldDb.query(
+        `SELECT SUM(${escapeId(countCol)}) AS total FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")}`,
+        params
+      );
+      if (rows[0]?.total != null) return num(rows[0].total);
+    }
+
+    const [rows] = await worldDb.query(
+      `SELECT COUNT(*) AS total FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")}`,
+      params
+    );
+    return rows[0]?.total != null ? num(rows[0].total) : null;
+  } catch (error) {
+    warn("mineblock", error);
+    return null;
+  }
+}
+
 async function getVanillaStats(uuid) {
   const out = { kills: null, deaths: null, blocksPlaced: null, playtimeTicks: null, xpLevel: null };
   const [a, b] = uuidPair(uuid);
@@ -252,19 +299,21 @@ function kdRatio(kills, deaths) {
 export async function buildProfile(auth) {
   const name = String(auth.NICKNAME || auth.LOWERCASENICKNAME);
   const uuid = String(auth.UUID || auth.PREMIUMUUID || "");
-  const [skinKey, rank, balance, aura, playHours, counters, vanilla, inventory] = await Promise.all([
+  const [skinKey, rank, balance, aura, playHours, counters, mineBlockPlaced, vanilla, inventory] = await Promise.all([
     resolveSkinKey(uuid, name),
     getRank(uuid, name),
     getBalance(uuid, name),
     getAuraSkills(uuid),
     getPlaytimeHours(uuid),
     getKillsAndDeaths(uuid),
+    getMineBlockPlaced(uuid, name),
     getVanillaStats(uuid),
     getInventorySummary(uuid)
   ]);
 
   const kills = counters.kills ?? vanilla.kills;
   const deaths = counters.deaths ?? vanilla.deaths;
+  const blocksPlaced = mineBlockPlaced ?? vanilla.blocksPlaced;
   let hours = playHours;
   if (hours == null && vanilla.playtimeTicks != null) hours = Math.round(num(vanilla.playtimeTicks) / 20 / 3600);
 
@@ -282,7 +331,7 @@ export async function buildProfile(auth) {
     deaths: deaths ?? null,
     kd: kdRatio(kills, deaths),
     xpLevel: vanilla.xpLevel,
-    blocksPlaced: vanilla.blocksPlaced,
+    blocksPlaced,
     inventory
   };
 }
