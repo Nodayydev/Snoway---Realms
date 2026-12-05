@@ -7,6 +7,8 @@
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   let publicAddress = $("[data-address]")?.textContent.trim() || "";
+  let bluemapUrl = "";
+  let bluemapOpened = false;
   let currentPlayer = null;
 
   async function getJson(url, options) {
@@ -65,7 +67,7 @@
 
       if (line.trim() === ">") {
         if (!quoteNode) {
-          quoteNode = el("blockquote", "story__quote");
+          quoteNode = el("blockquote", "dc-msg__quote");
           container.append(quoteNode);
         } else {
           quoteNode.append(el("br"));
@@ -76,7 +78,7 @@
       const quoteMatch = line.match(/^>\s?(.*)$/);
       if (quoteMatch) {
         if (!quoteNode) {
-          quoteNode = el("blockquote", "story__quote");
+          quoteNode = el("blockquote", "dc-msg__quote");
           container.append(quoteNode);
         } else {
           quoteNode.append(el("br"));
@@ -92,7 +94,7 @@
       const headingMatch = line.match(/^(#{1,4})\s+(.*)$/);
       if (headingMatch) {
         const level = Math.min(4, headingMatch[1].length + 2);
-        const heading = el(`h${level}`, "story__heading");
+        const heading = el(`h${level}`, "dc-msg__heading");
         appendInlineMarkdown(heading, headingMatch[2]);
         container.append(heading);
         continue;
@@ -103,6 +105,42 @@
       container.append(p);
     }
   }
+
+  function syncBluemapUi() {
+    const wrap = $("#bluemapFrameWrap");
+    const iframe = $("#bluemapFrame");
+    const overlay = $("#bluemapOverlay");
+    const openBtn = $("#bluemapOpenBtn");
+    const hint = $("#bluemapHint");
+    if (!wrap || !iframe || !overlay || !openBtn) return;
+
+    if (!bluemapUrl) {
+      wrap.classList.add("is-blurred");
+      overlay.hidden = false;
+      openBtn.disabled = true;
+      if (hint) hint.textContent = "A BlueMap cím (BLUEMAP_URL) még nincs beállítva a .env fájlban.";
+      return;
+    }
+
+    openBtn.disabled = false;
+    if (!bluemapOpened) {
+      wrap.classList.add("is-blurred");
+      overlay.hidden = false;
+      if (hint) hint.textContent = "A térkép megnyitásához kattints a Megnyitás gombra.";
+    } else {
+      if (!iframe.src) {
+        iframe.src = bluemapUrl;
+      }
+      wrap.classList.remove("is-blurred");
+      overlay.hidden = true;
+    }
+  }
+
+  $("#bluemapOpenBtn")?.addEventListener("click", () => {
+    if (!bluemapUrl) return;
+    bluemapOpened = true;
+    syncBluemapUi();
+  });
 
   async function loadConfig() {
     try {
@@ -122,7 +160,11 @@
         });
         $$("[data-contact]").forEach(node => { node.hidden = false; });
       }
-    } catch { /* alapértelmezett értékek maradnak */ }
+      bluemapUrl = cfg.bluemapUrl && /^https?:\/\//i.test(cfg.bluemapUrl) ? cfg.bluemapUrl : "";
+      syncBluemapUi();
+    } catch {
+      syncBluemapUi();
+    }
   }
 
   const drawer = $("#drawer"), scrim = $("#scrim"), menuButton = $("#menuButton");
@@ -213,37 +255,75 @@
   }
   $("#refreshButton").addEventListener("click", refreshServer);
 
+  function parseDate(value) {
+    if (value === null || value === undefined || value === "") return null;
+    let input = value;
+    if (typeof value === "number" || /^\d+$/.test(String(value))) {
+      const n = Number(value);
+      input = n < 1e11 ? n * 1000 : n;
+    }
+    const date = new Date(input);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  const longDate = new Intl.DateTimeFormat("hu-HU", { year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const shortDiscordTime = new Intl.DateTimeFormat("hu-HU", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const formatDate = value => { const d = parseDate(value); return d ? longDate.format(d) : "Nincs adat"; };
+  const formatDiscordTime = value => { const d = parseDate(value); return d ? shortDiscordTime.format(d) : ""; };
+
   async function loadStoryFeed() {
     const feed = $("#storyFeed");
     const channelLink = $("#storyChannelLink");
     if (!feed) return;
     try {
       const data = await getJson("/api/content/story");
-      if (channelLink) {
-        channelLink.hidden = true;
+      if (channelLink && channelLink.getAttribute("href") && channelLink.getAttribute("href") !== "#") {
+        channelLink.hidden = false;
       }
       const items = Array.isArray(data.items) ? data.items : [];
       if (!items.length) {
-        feed.replaceChildren(el("p", "", "Jelenleg nincs megjeleníthető Discord-üzenet."));
+        feed.replaceChildren(el("p", "dc-empty", "Jelenleg nincs megjeleníthető Discord-üzenet."));
         return;
       }
-      const cards = items.slice(-5).reverse().map(item => {
-        const article = el("article", "entry");
-        const header = el("div", "entry__head");
-        const titleEl = el("h3");
-        appendInlineMarkdown(titleEl, item.title || "Bejegyzés");
-        header.append(titleEl);
-        const meta = el("p", "story__author", item.author || "Snoway");
-        const bodyWrap = el("div", "story__body");
+
+      const channelBox = el("div", "dc-channel");
+      const channelHeader = el("div", "dc-channel__bar");
+      const hash = el("span", "dc-channel__hash", "#");
+      const chName = el("span", "dc-channel__name", "történet");
+      channelHeader.append(hash, chName);
+
+      const messageList = el("div", "dc-messages");
+      const rows = items.slice(-5).reverse().map(item => {
+        const row = el("article", "dc-msg");
+        const avatar = el("img", "dc-msg__avatar");
+        avatar.src = "/img/server-icon.png";
+        avatar.alt = "";
+        avatar.width = 40;
+        avatar.height = 40;
+        avatar.loading = "lazy";
+
+        const content = el("div", "dc-msg__content");
+        const stamp = formatDiscordTime(item.timestamp);
+        if (stamp) {
+          const meta = el("div", "dc-msg__meta");
+          meta.append(el("time", "dc-msg__time", stamp));
+          content.append(meta);
+        }
+
+        const bodyWrap = el("div", "dc-msg__body");
         if (item.body) {
           appendDiscordMarkdown(bodyWrap, item.body);
         }
-        article.append(header, meta, bodyWrap);
-        return article;
+        content.append(bodyWrap);
+
+        row.append(avatar, content);
+        return row;
       });
-      feed.replaceChildren(...cards);
+
+      messageList.replaceChildren(...rows);
+      channelBox.append(channelHeader, messageList);
+      feed.replaceChildren(channelBox);
     } catch (error) {
-      feed.replaceChildren(el("p", "", error.message || "Nem sikerült betölteni a Discord-üzeneteket."));
+      feed.replaceChildren(el("p", "dc-empty", error.message || "Nem sikerült betölteni a Discord-üzeneteket."));
     }
   }
 
@@ -281,19 +361,48 @@
   $("#loginClose").addEventListener("click", closeLogin);
   dialog.addEventListener("click", event => { if (event.target === dialog) closeLogin(); });
 
-  function parseDate(value) {
-    if (value === null || value === undefined || value === "") return null;
-    let input = value;
-    if (typeof value === "number" || /^\d+$/.test(String(value))) {
-      const n = Number(value);
-      input = n < 1e11 ? n * 1000 : n;
-    }
-    const date = new Date(input);
-    return Number.isNaN(date.getTime()) ? null : date;
-  }
-  const longDate = new Intl.DateTimeFormat("hu-HU", { year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  const formatDate = value => { const d = parseDate(value); return d ? longDate.format(d) : "Nincs adat"; };
   const formatNumber = value => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : nf.format(Number(value)));
+
+  function buildPlayerEntries(player) {
+    const aura = player.auraSkills;
+    const hours = formatNumber(player.hoursPlayed);
+    const balance = formatNumber(player.balance);
+    return [
+      ["Játékidő", hours === null ? null : `${hours} óra`],
+      ["AuraSkills összszint", formatNumber(aura?.totalLevel)],
+      ["Ölések", formatNumber(player.kills)],
+      ["Halálok", formatNumber(player.deaths)],
+      ["K/D arány", player.kd ?? null],
+      ["Egyenleg", balance === null ? null : `${balance}`],
+      ["XP szint", formatNumber(player.xpLevel)],
+      ["Letett blokkok", formatNumber(player.blocksPlaced)],
+      ["Inventory", player.inventory ? (player.inventory.hasInventory ? "Mentve" : "Üres") : null]
+    ];
+  }
+
+  function renderStatsGrid(container, entries) {
+    container.replaceChildren(...entries.map(([label, value]) => {
+      const slot = el("div", value === null ? "slot slot--empty" : "slot");
+      slot.append(el("span", "", label), el("strong", "", value === null ? "—" : String(value)));
+      return slot;
+    }));
+  }
+
+  function renderSkillsList(boxEl, listEl, aura) {
+    const skills = Array.isArray(aura?.skills) ? [...aura.skills].sort((a, b) => b.level - a.level) : [];
+    const maxLevel = Math.max(1, ...skills.map(skill => Number(skill.level) || 0));
+    boxEl.hidden = skills.length === 0;
+    listEl.replaceChildren(...skills.map(skill => {
+      const li = el("li");
+      const bar = el("span", "skills__bar");
+      const fill = el("i");
+      fill.style.width = `${Math.round(((Number(skill.level) || 0) / maxLevel) * 100)}%`;
+      bar.append(fill);
+      const name = String(skill.name || "").replace(/^.*:/, "").replace(/_/g, " ");
+      li.append(el("span", "", name.charAt(0).toUpperCase() + name.slice(1)), el("b", "", `${skill.level}. szint`), bar);
+      return li;
+    }));
+  }
 
   function renderProfile(player) {
     currentPlayer = player;
@@ -309,44 +418,65 @@
     body.src = player.skins?.body || "";
     body.alt = `${player.name} skinje`;
 
-    const aura = player.auraSkills;
-    const hours = formatNumber(player.hoursPlayed);
-    const balance = formatNumber(player.balance);
-    const entries = [
-      ["Játékidő", hours === null ? null : `${hours} óra`],
-      ["AuraSkills összszint", formatNumber(aura?.totalLevel)],
-      ["Ölések", formatNumber(player.kills)],
-      ["Halálok", formatNumber(player.deaths)],
-      ["K/D arány", player.kd ?? null],
-      ["Egyenleg", balance === null ? null : `${balance} EC`],
-      ["XP szint", formatNumber(player.xpLevel)],
-      ["Letett blokkok", formatNumber(player.blocksPlaced)],
-      ["Inventory", player.inventory ? (player.inventory.hasInventory ? "Mentve" : "Üres") : null]
-    ];
-    $("#stats").replaceChildren(...entries.map(([label, value]) => {
-      const slot = el("div", value === null ? "slot slot--empty" : "slot");
-      slot.append(el("span", "", label), el("strong", "", value === null ? "—" : String(value)));
-      return slot;
-    }));
-
-    const skills = Array.isArray(aura?.skills) ? [...aura.skills].sort((a, b) => b.level - a.level) : [];
-    const maxLevel = Math.max(1, ...skills.map(skill => Number(skill.level) || 0));
-    $("#skillsBox").hidden = skills.length === 0;
-    $("#skills").replaceChildren(...skills.map(skill => {
-      const li = el("li");
-      const bar = el("span", "skills__bar");
-      const fill = el("i");
-      fill.style.width = `${Math.round(((Number(skill.level) || 0) / maxLevel) * 100)}%`;
-      bar.append(fill);
-      const name = String(skill.name || "").replace(/^.*:/, "").replace(/_/g, " ");
-      li.append(el("span", "", name.charAt(0).toUpperCase() + name.slice(1)), el("b", "", `${skill.level}. szint`), bar);
-      return li;
-    }));
+    renderStatsGrid($("#stats"), buildPlayerEntries(player));
+    renderSkillsList($("#skillsBox"), $("#skills"), player.auraSkills);
 
     $("#profil").hidden = false;
     $("#loginButtonText").textContent = player.name;
     loginButton.setAttribute("aria-label", `Belépve: ${player.name}. Profil megnyitása`);
   }
+
+  function renderLookupPlayer(player) {
+    const resultBox = $("#lookupResult");
+    if (!resultBox) return;
+    $("#lookupName").textContent = player.name;
+    $("#lookupRank").textContent = player.rank || "default";
+    $("#lookupRegistered").textContent = formatDate(player.registeredAt);
+    $("#lookupLastLogin").textContent = formatDate(player.lastLoginAt);
+
+    const avatar = $("#lookupAvatar"), body = $("#lookupBody");
+    avatar.src = player.skins?.avatar || "";
+    avatar.alt = "";
+    body.src = player.skins?.body || "";
+    body.alt = `${player.name} skinje`;
+
+    renderStatsGrid($("#lookupStats"), buildPlayerEntries(player));
+    renderSkillsList($("#lookupSkillsBox"), $("#lookupSkills"), player.auraSkills);
+    resultBox.hidden = false;
+  }
+
+  $("#playerLookupForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const input = $("#lookupUsername");
+    const msg = $("#lookupMessage");
+    const btn = $("#lookupSubmitBtn");
+    const resultBox = $("#lookupResult");
+    const username = String(input?.value || "").trim();
+
+    if (!username) {
+      if (resultBox) resultBox.hidden = true;
+      msg.classList.remove("is-info");
+      msg.textContent = "Írj be egy játékosnevet.";
+      input?.focus();
+      return;
+    }
+
+    btn.disabled = true;
+    msg.classList.add("is-info");
+    msg.textContent = "Adatok lekérése…";
+    try {
+      const data = await getJson(`/api/player/${encodeURIComponent(username)}`);
+      if (!data.ok || !data.player) throw new Error("Nem található ilyen játékos.");
+      msg.textContent = "";
+      renderLookupPlayer(data.player);
+    } catch (error) {
+      if (resultBox) resultBox.hidden = true;
+      msg.classList.remove("is-info");
+      msg.textContent = error.message || "Nem sikerült lekérdezni a játékos adatait.";
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
