@@ -15,9 +15,12 @@ function nullableNum(value) {
 }
 
 function uuidPair(uuid) {
-  const raw = String(uuid || "");
-  const clean = raw.replace(/-/g, "").toLowerCase();
-  return [raw || clean, clean || raw];
+  const raw = String(uuid || "").trim().toLowerCase();
+  const clean = raw.replace(/-/g, "");
+  const dashed = clean.length === 32
+    ? `${clean.slice(0, 8)}-${clean.slice(8, 12)}-${clean.slice(12, 16)}-${clean.slice(16, 20)}-${clean.slice(20)}`
+    : raw;
+  return [dashed || raw || clean, clean || raw];
 }
 
 function warn(scope, error) {
@@ -188,8 +191,7 @@ function stripMiniMessageTags(str) {
 }
 
 async function getRank(uuid, username) {
-  const [a, b] = uuidPair(uuid);
-  const [, clean] = [a, b];
+  const [, clean] = uuidPair(uuid);
   const nameLower = String(username || "").toLowerCase();
   let group = "default";
   let prefix = "";
@@ -291,22 +293,24 @@ async function getRank(uuid, username) {
 }
 
 async function getBalance(uuid, name) {
-  const [a, b] = uuidPair(uuid);
-  try {
-    const [rows] = await worldDb.query(
-      "SELECT value AS balance FROM ajlb_vault_eco_balance WHERE id IN (?, ?) LIMIT 1",
-      [a, b]
-    );
-    if (rows[0]) return num(rows[0].balance, 0);
-  } catch { /* A tábla eltérhet, próbáljuk a konfigurált economy táblát. */ }
+  const [dashed, clean] = uuidPair(uuid);
+  for (const pool of [worldDb, loginDb]) {
+    try {
+      const [rows] = await pool.query(
+        "SELECT value AS balance FROM ajlb_vault_eco_balance WHERE REPLACE(LOWER(id), '-', '') = ? OR id IN (?, ?) LIMIT 1",
+        [clean, dashed, clean]
+      );
+      if (rows[0]?.balance != null) return Math.round(num(rows[0].balance, 0) * 100) / 100;
+    } catch { /* Keresés a másik adatbázisban / táblában */ }
+  }
 
   try {
     const balanceCol = escapeId(t.economyBalanceCol);
     const table = escapeId(t.economy);
     const [rows] = t.economyNameCol
       ? await economyDb.query(`SELECT ${balanceCol} AS balance FROM ${table} WHERE ${escapeId(t.economyNameCol)} = ? LIMIT 1`, [name])
-      : await economyDb.query(`SELECT ${balanceCol} AS balance FROM ${table} WHERE ${escapeId(t.economyUuidCol)} IN (?, ?) LIMIT 1`, [a, b]);
-    return rows[0] ? num(rows[0].balance, 0) : null;
+      : await economyDb.query(`SELECT ${balanceCol} AS balance FROM ${table} WHERE ${escapeId(t.economyUuidCol)} IN (?, ?) LIMIT 1`, [dashed, clean]);
+    return rows[0]?.balance != null ? Math.round(num(rows[0].balance, 0) * 100) / 100 : null;
   } catch (error) {
     warn("economy", error);
     return null;
@@ -389,35 +393,52 @@ async function getKillsAndDeaths(uuid) {
 }
 
 const tableCache = new Map();
-async function findTable(pattern) {
-  if (tableCache.has(pattern)) return tableCache.get(pattern);
-  const [tables] = await worldDb.query("SHOW TABLES LIKE ?", [pattern]);
-  const name = tables[0] ? String(Object.values(tables[0])[0]) : null;
-  tableCache.set(pattern, name);
-  return name;
+async function findTableInPool(pool, label, pattern) {
+  const key = `${label}:${pattern}`;
+  if (tableCache.has(key)) return tableCache.get(key);
+  try {
+    const [tables] = await pool.query("SHOW TABLES LIKE ?", [pattern]);
+    const name = tables[0] ? String(Object.values(tables[0])[0]) : null;
+    tableCache.set(key, name);
+    return name;
+  } catch {
+    tableCache.set(key, null);
+    return null;
+  }
 }
 
 async function getMineBlockPlaced(uuid, username) {
-  const [a, b] = uuidPair(uuid);
-  const [, clean] = [a, b];
+  const [dashed, clean] = uuidPair(uuid);
+  const nameLower = String(username || "").toLowerCase();
+
+  for (const [pool, label] of [[worldDb, "world"], [loginDb, "login"]]) {
+    try {
+      const [rows] = await pool.query(
+        "SELECT COUNT(*) AS total FROM mb_blocks WHERE REPLACE(LOWER(owner), '-', '') = ? OR owner IN (?, ?) OR LOWER(owner) = ?",
+        [clean, dashed, clean, nameLower]
+      );
+      if (rows[0]?.total != null) return num(rows[0].total, 0);
+    } catch { /* Ha nem mb_blocks, próbáljuk a dinamikus keresést */ }
+  }
+
   try {
-    const table = await findTable("%mineblock%");
+    const table = await findTableInPool(worldDb, "world", "%mineblock%");
     if (!table) return null;
     const [cols] = await worldDb.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
     const colNames = cols.map(c => String(c.Field).toLowerCase());
 
     const whereParts = [];
     const params = [];
-    for (const uuidCol of ["uuid", "player_uuid", "owner_uuid", "creator_uuid", "id"]) {
+    for (const uuidCol of ["uuid", "player_uuid", "owner_uuid", "creator_uuid", "owner", "id"]) {
       if (colNames.includes(uuidCol)) {
-        whereParts.push(`REPLACE(LOWER(${escapeId(uuidCol)}), '-', '') IN (?, ?)`);
-        params.push(clean, clean);
+        whereParts.push(`REPLACE(LOWER(${escapeId(uuidCol)}), '-', '') = ?`);
+        params.push(clean);
       }
     }
     for (const nameCol of ["username", "player_name", "nickname", "owner", "player"]) {
       if (colNames.includes(nameCol)) {
         whereParts.push(`LOWER(${escapeId(nameCol)}) = ?`);
-        params.push(username.toLowerCase());
+        params.push(nameLower);
       }
     }
     if (!whereParts.length) return null;
@@ -446,54 +467,65 @@ async function getMineBlockPlaced(uuid, username) {
 
 async function getVanillaStats(uuid) {
   const out = { kills: null, deaths: null, blocksPlaced: null, playtimeTicks: null, xpLevel: null };
-  const [a, b] = uuidPair(uuid);
-  try {
-    const table = await findTable("databridge%stat%");
-    if (!table) return out;
-    const [rows] = await worldDb.query(`SELECT * FROM ${escapeId(table)} WHERE uuid IN (?, ?) LIMIT 1`, [a, b]);
-    if (!rows[0]) return out;
-    const row = rows[0];
-    out.xpLevel = nullableNum(row.xp_level);
+  const [dashed, clean] = uuidPair(uuid);
 
-    let stats = row.vanilla_stats_json;
-    if (typeof stats === "string") { try { stats = JSON.parse(stats); } catch { stats = null; } }
-    if (!stats || typeof stats !== "object") return out;
+  for (const [pool, label] of [[loginDb, "login"], [worldDb, "world"]]) {
+    try {
+      const table = await findTableInPool(pool, label, "databridge%stat%");
+      if (!table) continue;
+      const [rows] = await pool.query(
+        `SELECT * FROM ${escapeId(table)} WHERE REPLACE(LOWER(uuid), '-', '') = ? OR uuid IN (?, ?) LIMIT 1`,
+        [clean, dashed, clean]
+      );
+      if (!rows[0]) continue;
+      const row = rows[0];
+      out.xpLevel = nullableNum(row.xp_level);
 
-    const pick = (...keys) => {
-      for (const key of keys) {
-        if (stats[key] != null) return num(stats[key]);
-        if (stats["minecraft:custom"]?.[key] != null) return num(stats["minecraft:custom"][key]);
-        if (stats.stats?.["minecraft:custom"]?.[key] != null) return num(stats.stats["minecraft:custom"][key]);
+      let stats = row.vanilla_stats_json;
+      if (typeof stats === "string") { try { stats = JSON.parse(stats); } catch { stats = null; } }
+      if (stats && typeof stats === "object") {
+        const pick = (...keys) => {
+          for (const key of keys) {
+            if (stats[key] != null) return num(stats[key]);
+            if (stats["minecraft:custom"]?.[key] != null) return num(stats["minecraft:custom"][key]);
+            if (stats.stats?.["minecraft:custom"]?.[key] != null) return num(stats.stats["minecraft:custom"][key]);
+          }
+          return null;
+        };
+        out.kills = pick("minecraft:player_kills", "player_kills", "PLAYER_KILLS", "mob_kills");
+        out.deaths = pick("minecraft:deaths", "deaths", "DEATHS");
+        out.blocksPlaced = pick("minecraft:use_item", "blocks_placed", "PLACE_BLOCK");
+        out.playtimeTicks = pick("minecraft:play_time", "minecraft:play_one_minute", "play_time");
       }
-      return null;
-    };
-    out.kills = pick("minecraft:player_kills", "player_kills", "PLAYER_KILLS", "mob_kills");
-    out.deaths = pick("minecraft:deaths", "deaths", "DEATHS");
-    out.blocksPlaced = pick("minecraft:use_item", "blocks_placed", "PLACE_BLOCK");
-    out.playtimeTicks = pick("minecraft:play_time", "minecraft:play_one_minute", "play_time");
-  } catch (error) { warn("vanilla stats", error); }
+      return out;
+    } catch (error) {
+      warn(`vanilla stats (${label})`, error);
+    }
+  }
   return out;
 }
 
 async function getInventorySummary(uuid) {
-  const [a, b] = uuidPair(uuid);
-  try {
-    const table = await findTable("databridge%inv%");
-    if (!table) return null;
-    const [rows] = await worldDb.query(
-      `SELECT * FROM ${escapeId(table)} WHERE uuid IN (?, ?) LIMIT 1`,
-      [a, b]
-    );
-    if (!rows[0]) return null;
-    const row = rows[0];
-    const size = [row.inventory_blob, row.armor_blob, row.ender_chest_blob]
-      .filter(Boolean)
-      .reduce((sum, blob) => sum + (Buffer.isBuffer(blob) ? blob.length : String(blob).length), 0);
-    return { hasInventory: size > 0, lastUpdated: row.last_updated || null };
-  } catch (error) {
-    warn("inventory", error);
-    return null;
+  const [dashed, clean] = uuidPair(uuid);
+  for (const [pool, label] of [[loginDb, "login"], [worldDb, "world"]]) {
+    try {
+      const table = await findTableInPool(pool, label, "databridge%inv%");
+      if (!table) continue;
+      const [rows] = await pool.query(
+        `SELECT * FROM ${escapeId(table)} WHERE REPLACE(LOWER(uuid), '-', '') = ? OR uuid IN (?, ?) LIMIT 1`,
+        [clean, dashed, clean]
+      );
+      if (!rows[0]) continue;
+      const row = rows[0];
+      const size = [row.inventory_blob, row.armor_blob, row.ender_chest_blob]
+        .filter(Boolean)
+        .reduce((sum, blob) => sum + (Buffer.isBuffer(blob) ? blob.length : String(blob).length), 0);
+      return { hasInventory: size > 0, lastUpdated: row.last_updated || null };
+    } catch (error) {
+      warn(`inventory (${label})`, error);
+    }
   }
+  return null;
 }
 
 function kdRatio(kills, deaths) {
@@ -549,9 +581,9 @@ export async function buildProfile(auth) {
 }
 
 export function toPublicProfile(profile) {
-  const { name, uuid, rank, rankGroup, rankRaw, skins, registeredAt, hoursPlayed, kills, deaths, kd, xpLevel, blocksPlaced, auraSkills } = profile;
+  const { name, uuid, rank, rankGroup, rankRaw, skins, registeredAt, lastLoginAt, balance, hoursPlayed, kills, deaths, kd, xpLevel, blocksPlaced, inventory, auraSkills } = profile;
   return {
-    name, uuid, rank, rankGroup, rankRaw, skins, registeredAt, hoursPlayed, kills, deaths, kd, xpLevel, blocksPlaced,
+    name, uuid, rank, rankGroup, rankRaw, skins, registeredAt, lastLoginAt, balance, hoursPlayed, kills, deaths, kd, xpLevel, blocksPlaced, inventory,
     auraSkills: auraSkills ? { totalLevel: auraSkills.totalLevel, maxLevel: auraSkills.maxLevel } : null
   };
 }
@@ -561,9 +593,8 @@ export async function findPlayerRecordByName(username) {
   if (!cleanName) return null;
   const lower = cleanName.toLowerCase();
 
-  // 1. Check configured auth table in loginDb case-insensitively
   try {
-    const authTable = escapeId(t.auth || "LIMBOAUTH");
+    const authTable = escapeId(t.auth || "AUTH");
     const [cols] = await loginDb.query(`SHOW COLUMNS FROM ${authTable}`);
     const colNames = cols.map(c => String(c.Field).toLowerCase());
     const nameCol = ["lowercasenickname", "nickname", "username", "realname", "name"].find(c => colNames.includes(c));
@@ -587,7 +618,6 @@ export async function findPlayerRecordByName(username) {
     warn("findPlayer-auth", error);
   }
 
-  // 2. Fallback: LuckPerms players table in worldDb
   try {
     const [rows] = await worldDb.query(
       "SELECT uuid, username FROM luckperms_players WHERE LOWER(username) = ? LIMIT 1",
@@ -606,7 +636,6 @@ export async function findPlayerRecordByName(username) {
     warn("findPlayer-luckperms", error);
   }
 
-  // 3. Fallback: SkinsRestorer players table
   try {
     const [rows] = await worldDb.query(
       "SELECT uuid, last_known_name FROM sr_players WHERE LOWER(last_known_name) = ? LIMIT 1",
