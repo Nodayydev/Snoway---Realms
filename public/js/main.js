@@ -24,6 +24,86 @@
     return node;
   }
 
+  function appendInlineMarkdown(parent, text) {
+    const raw = String(text || "");
+    const tokenPattern = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
+    let lastIndex = 0;
+    let match;
+
+    while ((match = tokenPattern.exec(raw)) !== null) {
+      if (match.index > lastIndex) {
+        parent.append(raw.slice(lastIndex, match.index));
+      }
+      const token = match[0];
+      if (token.startsWith("**") && token.endsWith("**")) {
+        parent.append(el("strong", "", token.slice(2, -2)));
+      } else if (token.startsWith("*") && token.endsWith("*")) {
+        parent.append(el("em", "", token.slice(1, -1)));
+      } else if (token.startsWith("`") && token.endsWith("`")) {
+        parent.append(el("code", "", token.slice(1, -1)));
+      } else {
+        parent.append(token);
+      }
+      lastIndex = match.index + token.length;
+    }
+
+    if (lastIndex < raw.length) {
+      parent.append(raw.slice(lastIndex));
+    }
+  }
+
+  function appendDiscordMarkdown(container, markdown) {
+    const lines = String(markdown || "").split(/\r?\n/);
+    let quoteNode = null;
+
+    const flushQuote = () => {
+      quoteNode = null;
+    };
+
+    for (const rawLine of lines) {
+      const line = rawLine.trimEnd();
+
+      if (line.trim() === ">") {
+        if (!quoteNode) {
+          quoteNode = el("blockquote", "story__quote");
+          container.append(quoteNode);
+        } else {
+          quoteNode.append(el("br"));
+        }
+        continue;
+      }
+
+      const quoteMatch = line.match(/^>\s?(.*)$/);
+      if (quoteMatch) {
+        if (!quoteNode) {
+          quoteNode = el("blockquote", "story__quote");
+          container.append(quoteNode);
+        } else {
+          quoteNode.append(el("br"));
+        }
+        appendInlineMarkdown(quoteNode, quoteMatch[1]);
+        continue;
+      }
+
+      flushQuote();
+
+      if (!line.trim()) continue;
+
+      const headingMatch = line.match(/^(#{1,4})\s+(.*)$/);
+      if (headingMatch) {
+        const level = Math.min(4, headingMatch[1].length + 2);
+        const heading = el(`h${level}`, "story__heading");
+        appendInlineMarkdown(heading, headingMatch[2]);
+        container.append(heading);
+        continue;
+      }
+
+      const p = el("p");
+      appendInlineMarkdown(p, line);
+      container.append(p);
+    }
+  }
+
   async function loadConfig() {
     try {
       const cfg = await getJson("/api/config");
@@ -139,9 +219,8 @@
     if (!feed) return;
     try {
       const data = await getJson("/api/content/story");
-      if (data.channelUrl && channelLink) {
-        channelLink.href = data.channelUrl;
-        channelLink.hidden = false;
+      if (channelLink) {
+        channelLink.hidden = true;
       }
       const items = Array.isArray(data.items) ? data.items : [];
       if (!items.length) {
@@ -151,17 +230,15 @@
       const cards = items.slice(-5).reverse().map(item => {
         const article = el("article", "entry");
         const header = el("div", "entry__head");
-        header.append(el("h3", "", item.title || "Bejegyzés"));
-        if (item.url) {
-          const link = el("a", "btn btn--discord btn--small", "Megnyitás Discordon");
-          link.href = item.url;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-          header.append(link);
-        }
+        const titleEl = el("h3");
+        appendInlineMarkdown(titleEl, item.title || "Bejegyzés");
+        header.append(titleEl);
         const meta = el("p", "story__author", item.author || "Snoway");
-        const body = el("p", "", item.body || "");
-        article.append(header, meta, body);
+        const bodyWrap = el("div", "story__body");
+        if (item.body) {
+          appendDiscordMarkdown(bodyWrap, item.body);
+        }
+        article.append(header, meta, bodyWrap);
         return article;
       });
       feed.replaceChildren(...cards);
