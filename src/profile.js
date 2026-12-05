@@ -551,11 +551,26 @@ async function getMineBlockPlaced(uuids, username) {
   const cleans = uuids.map(normalizeUuidClean).filter(Boolean);
   const variants = expandUuidVariants(uuids);
   try {
-    let found = await findTableAcrossDbs("%mineblock%");
-    if (!found) found = await findTableAcrossDbs("%block%placed%");
-    if (!found) found = await findTableAcrossDbs("%placed%block%");
-    if (!found) {
-      // Check ajlb block/place tables
+    const found = await findTableAcrossDbs("mb_blocks");
+    if (found && cleans.length) {
+      const { pool: db, table } = found;
+      const [cols] = await db.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
+      const colNames = cols.map(c => String(c.Field).toLowerCase());
+      const ownerCol = ["owner", "uuid", "player_uuid", "creator_uuid"].find(c => colNames.includes(c));
+      if (ownerCol) {
+        const ph = cleans.map(() => "?").join(", ");
+        const [rows] = await db.query(
+          `SELECT COUNT(*) AS total FROM ${escapeId(table)} WHERE REPLACE(LOWER(${escapeId(ownerCol)}), '-', '') IN (${ph})`,
+          cleans
+        );
+        if (rows[0]?.total != null) return num(rows[0].total, 0);
+      }
+    }
+
+    let fallbackTbl = await findTableAcrossDbs("%mineblock%");
+    if (!fallbackTbl) fallbackTbl = await findTableAcrossDbs("%block%placed%");
+    if (!fallbackTbl) fallbackTbl = await findTableAcrossDbs("%placed%block%");
+    if (!fallbackTbl) {
       const ajlb = await findTableAcrossDbs("ajlb_%place%");
       if (ajlb && variants.length) {
         const ph = variants.map(() => "?").join(", ");
@@ -567,39 +582,28 @@ async function getMineBlockPlaced(uuids, username) {
       }
       return null;
     }
-    const { pool: db, table } = found;
+
+    const { pool: db, table } = fallbackTbl;
     const [cols] = await db.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
     const colNames = cols.map(c => String(c.Field).toLowerCase());
-
     const whereParts = [];
     const params = [];
     if (cleans.length) {
       const ph = cleans.map(() => "?").join(", ");
-      for (const uuidCol of ["uuid", "player_uuid", "owner_uuid", "creator_uuid", "id"]) {
+      for (const uuidCol of ["owner", "uuid", "player_uuid", "owner_uuid", "creator_uuid", "id"]) {
         if (colNames.includes(uuidCol)) {
           whereParts.push(`REPLACE(LOWER(${escapeId(uuidCol)}), '-', '') IN (${ph})`);
           params.push(...cleans);
         }
       }
     }
-    for (const nameCol of ["username", "player_name", "nickname", "owner", "player"]) {
-      if (colNames.includes(nameCol)) {
+    for (const nameCol of ["username", "player_name", "nickname", "player"]) {
+      if (colNames.includes(nameCol) && username) {
         whereParts.push(`LOWER(${escapeId(nameCol)}) = ?`);
         params.push(username.toLowerCase());
       }
     }
     if (!whereParts.length) return null;
-
-    const countCol = ["blocks_placed", "placed_blocks", "placed", "count", "total", "amount", "value"]
-      .find(col => colNames.includes(col));
-
-    if (countCol) {
-      const [rows] = await db.query(
-        `SELECT SUM(${escapeId(countCol)}) AS total FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")}`,
-        params
-      );
-      if (rows[0]?.total != null) return num(rows[0].total);
-    }
 
     const [rows] = await db.query(
       `SELECT COUNT(*) AS total FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")}`,
@@ -873,17 +877,68 @@ function decodeDataBridgeItemSlot(entry) {
   }
 }
 
+function decompressMaybeGzip(blob) {
+  if (!blob) return null;
+  let buf = Buffer.isBuffer(blob) ? blob : Buffer.from(String(blob), "utf8");
+  if (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b) {
+    try {
+      buf = zlib.gunzipSync(buf);
+    } catch {
+      return buf;
+    }
+  }
+  return buf;
+}
+
 function parseDataBridgeBlobArray(blob, expectedLength) {
   const empty = Array.from({ length: expectedLength }, () => null);
   if (!blob) return empty;
   try {
-    const text = Buffer.isBuffer(blob) ? blob.toString("utf8") : String(blob);
-    const parsed = JSON.parse(text);
-    if (!Array.isArray(parsed)) return empty;
-    return Array.from({ length: expectedLength }, (_, idx) => decodeDataBridgeItemSlot(parsed[idx]));
-  } catch {
-    return empty;
+    const buf = decompressMaybeGzip(blob);
+    if (!buf || !buf.length) return empty;
+
+    // 1) Try UTF-8 JSON array (DataBridge standard format: JSON array of serialized ItemStacks)
+    const text = buf.toString("utf8").trim();
+    if (text.startsWith("[") || text.startsWith("{")) {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) {
+        return Array.from({ length: expectedLength }, (_, idx) => decodeDataBridgeItemSlot(parsed[idx]));
+      }
+      if (parsed && typeof parsed === "object") {
+        // Object keyed by slot index {"0": ..., "1": ...}
+        return Array.from({ length: expectedLength }, (_, idx) => decodeDataBridgeItemSlot(parsed[String(idx)]));
+      }
+    }
+
+    // 2) Try direct Compound NBT root containing items/slots list
+    const nbt = parseNbtBuffer(buf);
+    if (nbt && typeof nbt === "object") {
+      const list = nbt.items || nbt.Items || nbt.slots || nbt.inventory || Object.values(nbt).find(Array.isArray);
+      if (Array.isArray(list)) {
+        const out = [...empty];
+        for (let i = 0; i < list.length; i++) {
+          const entry = list[i];
+          if (!entry || typeof entry !== "object") continue;
+          const slotIdx = Number.isInteger(entry.Slot) ? entry.Slot : (Number.isInteger(entry.slot) ? entry.slot : i);
+          if (slotIdx >= 0 && slotIdx < expectedLength) {
+            const rawId = String(entry.id || entry.Id || "").toLowerCase().replace(/^minecraft:/, "");
+            if (rawId && rawId !== "air") {
+              out[slotIdx] = {
+                id: rawId,
+                count: Math.max(1, num(entry.count ?? entry.Count, 1)),
+                displayName: extractTextComponent(entry.components?.["minecraft:custom_name"] || entry.tag?.display?.Name) || null,
+                enchanted: Boolean(entry.components?.["minecraft:enchantments"] || entry.tag?.Enchantments)
+              };
+            }
+          }
+        }
+        return out;
+      }
+    }
+  } catch (err) {
+    warn("blob-parse", err);
   }
+  return empty;
 }
 
 async function getInventoryDetails(uuids, username) {
@@ -1001,11 +1056,30 @@ export async function buildProfile(auth) {
     ? rank
     : { name: String(rank || "default"), group: String(rank || "default"), raw: String(rank || "default") };
 
-  const [mbTbl, stTbl, invTbl] = await Promise.all([
+  const [mbTbl, stTbl, invTbl, worldTablesRaw, loginTablesRaw] = await Promise.all([
     findTableAcrossDbs("%mineblock%"),
     findTableAcrossDbs("databridge%stat%"),
-    findTableAcrossDbs("databridge%inv%")
+    findTableAcrossDbs("databridge%inv%"),
+    worldDb.query("SHOW TABLES").then(([r]) => r.map(x => String(Object.values(x)[0]))).catch(() => []),
+    loginDb.query("SHOW TABLES").then(([r]) => r.map(x => String(Object.values(x)[0]))).catch(() => [])
   ]);
+
+  let invSampleDebug = null;
+  if (invTbl) {
+    try {
+      const [sampleRows] = await invTbl.pool.query(`SELECT * FROM ${escapeId(invTbl.table)} LIMIT 2`);
+      if (sampleRows && sampleRows[0]) {
+        invSampleDebug = Object.fromEntries(
+          Object.entries(sampleRows[0]).map(([k, v]) => [
+            k,
+            v == null ? null : (Buffer.isBuffer(v) ? `<Buffer ${v.length}B>` : String(v).slice(0, 80))
+          ])
+        );
+      }
+    } catch (e) {
+      invSampleDebug = { error: e.message };
+    }
+  }
 
   return {
     name,
@@ -1014,7 +1088,10 @@ export async function buildProfile(auth) {
       candidateUuids: effectiveUuids,
       mineblockTable: mbTbl ? `${mbTbl.dbName}.${mbTbl.table}` : null,
       statsTable: stTbl ? `${stTbl.dbName}.${stTbl.table}` : null,
-      inventoryTable: invTbl ? `${invTbl.dbName}.${invTbl.table}` : null
+      inventoryTable: invTbl ? `${invTbl.dbName}.${invTbl.table}` : null,
+      worldTables: worldTablesRaw,
+      loginTables: loginTablesRaw,
+      invSample: invSampleDebug
     },
     rank: rankObj.name || "default",
     rankGroup: rankObj.group || "default",
