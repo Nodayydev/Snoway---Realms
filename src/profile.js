@@ -555,3 +555,75 @@ export function toPublicProfile(profile) {
     auraSkills: auraSkills ? { totalLevel: auraSkills.totalLevel, maxLevel: auraSkills.maxLevel } : null
   };
 }
+
+export async function findPlayerRecordByName(username) {
+  const cleanName = String(username || "").trim();
+  if (!cleanName) return null;
+  const lower = cleanName.toLowerCase();
+
+  // 1. Check configured auth table in loginDb case-insensitively
+  try {
+    const authTable = escapeId(t.auth || "LIMBOAUTH");
+    const [cols] = await loginDb.query(`SHOW COLUMNS FROM ${authTable}`);
+    const colNames = cols.map(c => String(c.Field).toLowerCase());
+    const nameCol = ["lowercasenickname", "nickname", "username", "realname", "name"].find(c => colNames.includes(c));
+    if (nameCol) {
+      const [rows] = await loginDb.query(
+        `SELECT * FROM ${authTable} WHERE LOWER(${escapeId(nameCol)}) = ? LIMIT 1`,
+        [lower]
+      );
+      if (rows[0]) {
+        const r = rows[0];
+        return {
+          NICKNAME: r.NICKNAME || r.nickname || r.REALNAME || r.realname || r.USERNAME || r.username || cleanName,
+          LOWERCASENICKNAME: lower,
+          UUID: r.UUID || r.uuid || r.PREMIUMUUID || r.premiumuuid || "",
+          REGDATE: r.REGDATE || r.regdate || r.ISSUEDTIME || r.issuedtime || null,
+          LOGINDATE: r.LOGINDATE || r.logindate || r.LASTLOGIN || r.lastlogin || null
+        };
+      }
+    }
+  } catch (error) {
+    warn("findPlayer-auth", error);
+  }
+
+  // 2. Fallback: LuckPerms players table in worldDb
+  try {
+    const [rows] = await worldDb.query(
+      "SELECT uuid, username FROM luckperms_players WHERE LOWER(username) = ? LIMIT 1",
+      [lower]
+    );
+    if (rows[0]) {
+      return {
+        NICKNAME: rows[0].username || cleanName,
+        LOWERCASENICKNAME: lower,
+        UUID: rows[0].uuid || "",
+        REGDATE: null,
+        LOGINDATE: null
+      };
+    }
+  } catch (error) {
+    warn("findPlayer-luckperms", error);
+  }
+
+  // 3. Fallback: SkinsRestorer players table
+  try {
+    const [rows] = await worldDb.query(
+      "SELECT uuid, last_known_name FROM sr_players WHERE LOWER(last_known_name) = ? LIMIT 1",
+      [lower]
+    );
+    if (rows[0]) {
+      return {
+        NICKNAME: rows[0].last_known_name || cleanName,
+        LOWERCASENICKNAME: lower,
+        UUID: rows[0].uuid || "",
+        REGDATE: null,
+        LOGINDATE: null
+      };
+    }
+  } catch (error) {
+    warn("findPlayer-sr", error);
+  }
+
+  return null;
+}
