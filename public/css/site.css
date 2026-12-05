@@ -347,17 +347,17 @@ button.navpill__brand,
 .hero {
   position: relative;
   margin-top: -78px;
-  min-height: 480px;
+  min-height: 540px;
   transform: translateZ(0);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 120px 16px 76px;
+  padding: 132px 16px 96px;
   overflow: hidden;
-  background-color: #07111d;
+  background-color: #152b49;
   background-image:
-    linear-gradient(180deg, rgba(7, 17, 29, 0.04) 0%, rgba(17, 35, 60, 0.0) 78%, rgba(21, 43, 73, 0.88) 95%, #152b49 100%),
+    linear-gradient(180deg, rgba(13, 27, 46, 0.35) 0%, rgba(21, 43, 73, 0.0) 55%, rgba(21, 43, 73, 0.0) 88%, #152b49 100%),
     url("/img/ridges.svg");
   background-position: center bottom, center bottom;
   background-size: 100% 100%, 100% auto;
@@ -366,13 +366,14 @@ button.navpill__brand,
 
 @media (min-width: 900px) {
   .hero {
-    min-height: 96vh;
+    min-height: 94vh;
     padding-top: 156px;
     padding-bottom: 165px;
+    background-color: #152b49;
     background-image:
-      linear-gradient(180deg, rgba(7, 17, 29, 0.04) 0%, rgba(17, 35, 60, 0.0) 78%, rgba(21, 43, 73, 0.88) 95%, #152b49 100%),
+      linear-gradient(180deg, rgba(13, 27, 46, 0.35) 0%, rgba(21, 43, 73, 0.0) 55%, rgba(21, 43, 73, 0.0) 88%, #152b49 100%),
       url("/img/ridges.svg");
-    background-position: center bottom, center calc(100% + 36px);
+    background-position: center bottom, center bottom;
     background-size: 100% 100%, 100% auto;
   }
 }
