@@ -345,8 +345,10 @@ button.navpill__brand,
 
 @media (min-width: 900px) {
   .hero {
-    min-height: clamp(720px, 96dvh, 1080px);
-    background-position: center bottom, center top, center top, center top;
+    min-height: max(92dvh, 56.25vw);
+    padding-top: 120px;
+    padding-bottom: 110px;
+    background-position: center bottom, center bottom, center bottom, center bottom;
     background-size: 100% 100%, cover, cover, cover;
   }
 }
