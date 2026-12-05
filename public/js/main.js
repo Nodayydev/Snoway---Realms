@@ -28,7 +28,7 @@
 
   function appendInlineMarkdown(parent, text) {
     const raw = String(text || "");
-    const tokenPattern = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
+    const tokenPattern = /(\|\|[^|]+\|\||\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
     let lastIndex = 0;
     let match;
 
@@ -37,7 +37,20 @@
         parent.append(raw.slice(lastIndex, match.index));
       }
       const token = match[0];
-      if (token.startsWith("**") && token.endsWith("**")) {
+      if (token.startsWith("||") && token.endsWith("||")) {
+        const spoiler = el("span", "dc-spoiler", token.slice(2, -2));
+        spoiler.title = "Kattints a felfedéshez";
+        spoiler.setAttribute("role", "button");
+        spoiler.setAttribute("tabindex", "0");
+        spoiler.addEventListener("click", () => spoiler.classList.toggle("is-revealed"));
+        spoiler.addEventListener("keydown", e => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            spoiler.classList.toggle("is-revealed");
+          }
+        });
+        parent.append(spoiler);
+      } else if (token.startsWith("**") && token.endsWith("**")) {
         parent.append(el("strong", "", token.slice(2, -2)));
       } else if (token.startsWith("*") && token.endsWith("*")) {
         parent.append(el("em", "", token.slice(1, -1)));
@@ -57,42 +70,57 @@
   function appendDiscordMarkdown(container, markdown) {
     const lines = String(markdown || "").split(/\r?\n/);
     let quoteNode = null;
+    let hasQuoteLines = false;
+    let paraNode = null;
 
     const flushQuote = () => {
       quoteNode = null;
+      hasQuoteLines = false;
+    };
+
+    const flushPara = () => {
+      paraNode = null;
     };
 
     for (const rawLine of lines) {
       const line = rawLine.trimEnd();
 
       if (line.trim() === ">") {
+        flushPara();
         if (!quoteNode) {
           quoteNode = el("blockquote", "dc-msg__quote");
           container.append(quoteNode);
-        } else {
+        } else if (hasQuoteLines) {
           quoteNode.append(el("br"));
         }
+        hasQuoteLines = true;
         continue;
       }
 
       const quoteMatch = line.match(/^>\s?(.*)$/);
       if (quoteMatch) {
+        flushPara();
         if (!quoteNode) {
           quoteNode = el("blockquote", "dc-msg__quote");
           container.append(quoteNode);
-        } else {
+        } else if (hasQuoteLines) {
           quoteNode.append(el("br"));
         }
         appendInlineMarkdown(quoteNode, quoteMatch[1]);
+        hasQuoteLines = true;
         continue;
       }
 
       flushQuote();
 
-      if (!line.trim()) continue;
+      if (!line.trim()) {
+        flushPara();
+        continue;
+      }
 
       const headingMatch = line.match(/^(#{1,4})\s+(.*)$/);
       if (headingMatch) {
+        flushPara();
         const level = Math.min(4, headingMatch[1].length + 2);
         const heading = el(`h${level}`, "dc-msg__heading");
         appendInlineMarkdown(heading, headingMatch[2]);
@@ -100,9 +128,13 @@
         continue;
       }
 
-      const p = el("p");
-      appendInlineMarkdown(p, line);
-      container.append(p);
+      if (!paraNode) {
+        paraNode = el("p");
+        container.append(paraNode);
+      } else {
+        paraNode.append(el("br"));
+      }
+      appendInlineMarkdown(paraNode, line);
     }
   }
 
@@ -302,10 +334,20 @@
         avatar.loading = "lazy";
 
         const content = el("div", "dc-msg__content");
+        const authorName = String(item.author || item.authorName || item.username || "").trim();
+        const authorTag = String(item.tag || item.roleBadge || item.badge || "").trim();
         const stamp = formatDiscordTime(item.timestamp);
-        if (stamp) {
+        if (authorName || stamp) {
           const meta = el("div", "dc-msg__meta");
-          meta.append(el("time", "dc-msg__time", stamp));
+          if (authorName) {
+            meta.append(el("span", "dc-msg__author", authorName));
+          }
+          if (authorTag) {
+            meta.append(el("span", "dc-msg__tag", authorTag));
+          }
+          if (stamp) {
+            meta.append(el("time", authorName ? "dc-msg__time dc-msg__time--inline" : "dc-msg__time", stamp));
+          }
           content.append(meta);
         }
 
