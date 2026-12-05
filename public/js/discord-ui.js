@@ -10,7 +10,6 @@
 
   function appendInlineMarkdown(parent, text) {
     const raw = String(text || "");
-    // Sorrend: spoiler ||...||, félkövér **...**, dőlt *...*, kód `...`
     const tokenPattern = /(\|\|[^|]+\|\||\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
     let lastIndex = 0;
     let match;
@@ -151,12 +150,12 @@
     const rows = items.map(item => {
       const row = el("article", "dc-msg");
       const avatar = el("img", "dc-msg__avatar");
-      avatar.src = item.author?.avatar || "/img/server-icon.png";
+      avatar.src = item.author?.avatar || "/img/snoway-logo.png";
       avatar.alt = "";
       avatar.width = 40;
       avatar.height = 40;
       avatar.loading = "lazy";
-      avatar.onerror = () => { avatar.src = "/img/server-icon.png"; };
+      avatar.onerror = () => { avatar.src = "/img/snoway-logo.png"; };
 
       const content = el("div", "dc-msg__content");
       const meta = el("div", "dc-msg__meta");

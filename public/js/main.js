@@ -343,7 +343,7 @@
   }
 
   const navLinks = $("#navLinks"), menuButton = $("#menuButton"), navBubble = $("#navBubble");
-  const mobileNavMq = window.matchMedia("(max-width: 760px)");
+  const mobileNavMq = window.matchMedia("(max-width: 820px)");
 
   function closeNavBubble() {
     if (!navBubble) return;
@@ -582,6 +582,7 @@
         avatar.width = 40;
         avatar.height = 40;
         avatar.loading = "lazy";
+        avatar.onerror = () => { avatar.src = "/img/snoway-logo.png"; };
 
         const content = el("div", "dc-msg__content");
         const authorName =
@@ -696,19 +697,19 @@
   const formatNumber = value => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : nf.format(Number(value)));
 
   function buildPlayerEntries(player) {
-    const aura = player.auraSkills;
-    const hours = formatNumber(player.hoursPlayed);
-    const balance = formatNumber(player.balance);
+    const aura = player?.auraSkills;
+    const hours = formatNumber(player?.hoursPlayed);
+    const balance = formatNumber(player?.balance);
     return [
       ["Játékidő", hours === null ? null : `${hours} óra`],
       ["AuraSkills összszint", formatNumber(aura?.totalLevel)],
-      ["Ölések", formatNumber(player.kills)],
-      ["Halálok", formatNumber(player.deaths)],
-      ["K/D arány", player.kd ?? null],
+      ["Ölések", formatNumber(player?.kills)],
+      ["Halálok", formatNumber(player?.deaths)],
+      ["K/D arány", player?.kd ?? null],
       ["Egyenleg", balance === null ? null : `${balance}`],
-      ["XP szint", formatNumber(player.xpLevel)],
-      ["Letett blokkok", formatNumber(player.blocksPlaced)],
-      ["Inventory", player.inventory ? (player.inventory.hasInventory ? "Mentve" : "Üres") : null]
+      ["XP szint", formatNumber(player?.xpLevel)],
+      ["Letett blokkok", formatNumber(player?.blocksPlaced)],
+      ["Inventory", player?.inventory ? (player.inventory.hasInventory ? "Mentve" : "Üres") : null]
     ];
   }
 
@@ -723,24 +724,28 @@
 
   function renderProfile(player) {
     currentPlayer = player;
+    const playerName = player.name || player.username || "Játékos";
     const profName = $("#profileName");
     const profTitle = $("#profileTitle");
-    if (profName) profName.textContent = player.name;
-    if (profTitle) profTitle.textContent = `${player.name} profilja`;
+    if (profName) profName.textContent = playerName;
+    if (profTitle) profTitle.textContent = `${playerName} profilja`;
     renderMiniMessageInto($("#profileRank"), player.rankRaw || player.rank || "default", player.rank || "default");
     const profReg = $("#profileRegistered");
     const profLast = $("#profileLastLogin");
     if (profReg) profReg.textContent = formatDate(player.registeredAt);
     if (profLast) profLast.textContent = formatDate(player.lastLoginAt);
 
+    const fallbackAvatar = `https://mc-heads.net/avatar/${encodeURIComponent(playerName)}/96`;
+    const fallbackBody = `https://mc-heads.net/body/${encodeURIComponent(playerName)}/180`;
+
     const avatar = $("#profileAvatar"), body = $("#profileBody");
     if (avatar) {
-      avatar.src = player.skins?.avatar || "";
+      avatar.src = player.skins?.avatar || fallbackAvatar;
       avatar.alt = "";
     }
     if (body) {
-      body.src = player.skins?.body || "";
-      body.alt = `${player.name} skinje`;
+      body.src = player.skins?.body || fallbackBody;
+      body.alt = `${playerName} skinje`;
     }
 
     renderStatsGrid($("#stats"), buildPlayerEntries(player));
@@ -749,28 +754,30 @@
     if (profSection) profSection.hidden = false;
     const btnText = $("#loginButtonText");
     if (btnText) {
-      btnText.textContent = player.name;
+      btnText.textContent = playerName;
       btnText.hidden = false;
     }
     loginButton?.classList.add("is-logged-in");
     const navIcon = $("#loginButtonIcon");
     const navAvatar = $("#loginButtonAvatar");
-    if (navAvatar && player.skins?.avatar) {
-      navAvatar.src = player.skins.avatar;
+    const navAvatarSrc = player.skins?.avatar || fallbackAvatar;
+    if (navAvatar && navAvatarSrc) {
+      navAvatar.src = navAvatarSrc;
       navAvatar.hidden = false;
       if (navIcon) navIcon.hidden = true;
     } else {
       if (navAvatar) navAvatar.hidden = true;
       if (navIcon) navIcon.hidden = false;
     }
-    loginButton?.setAttribute("aria-label", `Belépve: ${player.name}. Profil megnyitása`);
+    loginButton?.setAttribute("aria-label", `Belépve: ${playerName}. Profil megnyitása`);
   }
 
   function renderLookupPlayer(player) {
     const resultBox = $("#lookupResult");
     if (!resultBox) return;
+    const playerName = player.name || player.username || "Játékos";
     const nameEl = $("#lookupName");
-    if (nameEl) nameEl.textContent = player.name;
+    if (nameEl) nameEl.textContent = playerName;
     renderMiniMessageInto($("#lookupRank"), player.rankRaw || player.rank || "default", player.rank || "default");
     const regEl = $("#lookupRegistered");
     const lastEl = $("#lookupLastLogin");
@@ -779,12 +786,12 @@
 
     const avatar = $("#lookupAvatar"), body = $("#lookupBody");
     if (avatar) {
-      avatar.src = player.skins?.avatar || "";
+      avatar.src = player.skins?.avatar || `https://mc-heads.net/avatar/${encodeURIComponent(playerName)}/96`;
       avatar.alt = "";
     }
     if (body) {
-      body.src = player.skins?.body || "";
-      body.alt = `${player.name} skinje`;
+      body.src = player.skins?.body || `https://mc-heads.net/body/${encodeURIComponent(playerName)}/180`;
+      body.alt = `${playerName} skinje`;
     }
 
     renderStatsGrid($("#lookupStats"), buildPlayerEntries(player));
@@ -816,9 +823,10 @@
     }
     try {
       const data = await getJson(`/api/player/${encodeURIComponent(username)}`);
-      if (!data.ok || !data.player) throw new Error("Nem található ilyen játékos.");
+      const player = data.player || data.user || data.profile;
+      if (!player) throw new Error(data.error || "Nem található ilyen játékos.");
       if (msg) msg.textContent = "";
-      renderLookupPlayer(data.player);
+      renderLookupPlayer(player);
     } catch (error) {
       if (resultBox) resultBox.hidden = true;
       if (msg) {
@@ -853,12 +861,16 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password })
       });
-      if (!result.ok || !result.player) throw new Error("A belépés nem sikerült.");
+      const player = result.player || result.user || result.profile;
+      if (!player && result.ok === false) throw new Error(result.error || "A belépés nem sikerült.");
       form.reset();
       if (message) message.textContent = "";
       closeLogin();
-      renderProfile(result.player);
-      $("#profil")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+      renderProfile(player || { name: username });
+      const profSection = $("#profil");
+      if (profSection) {
+        profSection.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      }
       const titleEl = $("#profileTitle");
       if (titleEl) {
         titleEl.setAttribute("tabindex", "-1");

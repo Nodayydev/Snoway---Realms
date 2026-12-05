@@ -13,21 +13,23 @@
 
   const drawer = $("#drawer"), scrim = $("#scrim"), menuButton = $("#menuButton");
   function setMenu(open) {
+    if (!drawer || !scrim || !menuButton) return;
     drawer.hidden = !open;
     scrim.hidden = !open;
     menuButton.setAttribute("aria-expanded", String(open));
     menuButton.setAttribute("aria-label", open ? "Menü bezárása" : "Menü megnyitása");
     if (open) drawer.querySelector("a")?.focus();
   }
-  menuButton.addEventListener("click", () => setMenu(drawer.hidden));
-  scrim.addEventListener("click", () => { setMenu(false); menuButton.focus(); });
-  $("#drawerClose").addEventListener("click", () => { setMenu(false); menuButton.focus(); });
-  drawer.addEventListener("click", event => { if (event.target.closest("a")) setMenu(false); });
+  menuButton?.addEventListener("click", () => setMenu(drawer?.hidden));
+  scrim?.addEventListener("click", () => { setMenu(false); menuButton?.focus(); });
+  $("#drawerClose")?.addEventListener("click", () => { setMenu(false); menuButton?.focus(); });
+  drawer?.addEventListener("click", event => { if (event.target.closest("a")) setMenu(false); });
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && !drawer.hidden) { setMenu(false); menuButton.focus(); }
+    if (event.key === "Escape" && drawer && !drawer.hidden) { setMenu(false); menuButton?.focus(); }
   });
 
   function renderFallback(container, items) {
+    if (!container) return;
     container.replaceChildren(...items.map(item => {
       const article = el("article", "entry");
       if (item.title) article.append(el("h3", "", item.title));
@@ -39,32 +41,38 @@
   }
 
   async function loadHandbook() {
+    const rulesList = $("#rulesList");
+    const infoList = $("#infoList");
     try {
       const res = await fetch("/api/content/handbook", { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
 
-      if (Array.isArray(data.rules) && data.rules.length) {
+      const rulesItems = Array.isArray(data.rules) && data.rules.length
+        ? data.rules
+        : (Array.isArray(data.items) ? data.items : []);
+
+      if (rulesItems.length && rulesList) {
         if (window.SnowayDiscord?.renderDiscordChannel) {
-          window.SnowayDiscord.renderDiscordChannel($("#rulesList"), {
-            channelName: data.rulesChannelName || "szabályzat",
-            items: data.rules,
+          window.SnowayDiscord.renderDiscordChannel(rulesList, {
+            channelName: data.rulesChannelName || data.channelName || "szabályzat",
+            items: rulesItems,
             emptyText: "Jelenleg nincs megjeleníthető szabályzat."
           });
         } else {
-          renderFallback($("#rulesList"), data.rules);
+          renderFallback(rulesList, rulesItems);
         }
       }
 
-      if (Array.isArray(data.info) && data.info.length) {
+      if (Array.isArray(data.info) && data.info.length && infoList) {
         if (window.SnowayDiscord?.renderDiscordChannel) {
-          window.SnowayDiscord.renderDiscordChannel($("#infoList"), {
+          window.SnowayDiscord.renderDiscordChannel(infoList, {
             channelName: data.infoChannelName || "információk",
             items: data.info,
             emptyText: "Jelenleg nincs megjeleníthető információ."
           });
         } else {
-          renderFallback($("#infoList"), data.info);
+          renderFallback(infoList, data.info);
         }
       }
     } catch { /* A statikus tartalom marad látható, ha a Discord nem elérhető */ }
