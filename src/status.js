@@ -29,27 +29,59 @@ function cleanText(value, maxLength = 120) {
     .slice(0, maxLength);
 }
 
+function cleanRawMotdLine(value, maxLength = 240) {
+  return String(value ?? "")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+    .slice(0, maxLength);
+}
+
+function detectSoftware(rawSoftware, rawVersion) {
+  if (rawSoftware) return rawSoftware;
+  const match = rawVersion.match(
+    /\b(Velocity|Paper|Purpur|Pufferfish|Folia|Spigot|Bukkit|CraftBukkit|BungeeCord|Waterfall|Fabric|Quilt|Forge|NeoForge|Sponge|Leaf|Gale)\b/i
+  );
+  return match ? match[1] : "";
+}
+
 const PLAYER_NAME = /^[\p{L}\p{N}_.-]{1,16}$/u;
 
-async function fetchStatus() {
-  const url = `https://api.mcsrvstat.us/3/${encodeURIComponent(minecraft.statusHost)}:${minecraft.statusPort}`;
+async function queryMcSrvStat(target) {
+  const url = `https://api.mcsrvstat.us/3/${encodeURIComponent(target)}`;
   const response = await fetch(url, {
     headers: { Accept: "application/json", "User-Agent": "snoway-web-status/2.0" },
     signal: AbortSignal.timeout(8000)
   });
   if (!response.ok) throw new Error(`mcsrvstat HTTP ${response.status}`);
-  const data = await response.json();
+  return response.json();
+}
 
-  const players = Array.isArray(data.players?.list) ? data.players.list : [];
+async function fetchStatus() {
+  const hostWithPort = `${minecraft.statusHost}:${minecraft.statusPort}`;
+  let data = await queryMcSrvStat(hostWithPort);
+
+  if (!data?.online && Number(minecraft.statusPort) === 25565) {
+    const srvData = await queryMcSrvStat(minecraft.statusHost).catch(() => null);
+    if (srvData?.online) {
+      data = srvData;
+    }
+  }
+
+  const players = Array.isArray(data?.players?.list) ? data.players.list : [];
+  const version = cleanText(data?.version, 60);
+  const software = detectSoftware(cleanText(data?.software, 60), version);
+
   return {
-    online: Boolean(data.online),
+    online: Boolean(data?.online),
     address: minecraft.publicAddress,
-    version: cleanText(data.version, 60),
-    software: cleanText(data.software, 60),
-    motd: { clean: (Array.isArray(data.motd?.clean) ? data.motd.clean : []).slice(0, 2).map(line => cleanText(line)) },
+    version,
+    software,
+    motd: {
+      raw: (Array.isArray(data?.motd?.raw) ? data.motd.raw : []).slice(0, 2).map(line => cleanRawMotdLine(line)),
+      clean: (Array.isArray(data?.motd?.clean) ? data.motd.clean : []).slice(0, 2).map(line => cleanText(line))
+    },
     players: {
-      online: Math.max(0, Number(data.players?.online) || 0),
-      max: Math.max(0, Number(data.players?.max) || 0),
+      online: Math.max(0, Number(data?.players?.online) || 0),
+      max: Math.max(0, Number(data?.players?.max) || 0),
       sample: players
         .map(player => String(player?.name ?? ""))
         .filter(name => PLAYER_NAME.test(name))

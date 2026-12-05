@@ -5,7 +5,11 @@ const cache = new Map();
 function getDiscordEnv() {
   return {
     botToken: String(process.env.DISCORD_BOT_TOKEN || "").trim(),
-    rulesChannelId: String(process.env.DISCORD_RULES_CHANNEL_ID || "").trim(),
+    rulesChannelId: String(
+      process.env.DISCORD_RULES_CHANNEL_ID ||
+      process.env.DISCORD_HANDBOOK_CHANNEL_ID ||
+      ""
+    ).trim(),
     infoChannelId: String(process.env.DISCORD_INFO_CHANNEL_ID || "").trim(),
     storyChannelId: String(process.env.DISCORD_STORY_CHANNEL_ID || "").trim()
   };
@@ -26,8 +30,12 @@ function buildAvatarUrl(author) {
     const ext = author.avatar.startsWith("a_") ? "gif" : "png";
     return `https://cdn.discordapp.com/avatars/${author.id}/${author.avatar}.${ext}?size=80`;
   }
-  const idx = Number(BigInt(author.id) >> 22n) % 6;
-  return `https://cdn.discordapp.com/embed/avatars/${idx}.png`;
+  try {
+    const idx = Number(BigInt(author.id) >> 22n) % 6;
+    return `https://cdn.discordapp.com/embed/avatars/${idx}.png`;
+  } catch {
+    return "https://cdn.discordapp.com/embed/avatars/0.png";
+  }
 }
 
 function extractTitle(body, embeds) {
@@ -74,12 +82,26 @@ async function fetchSingleChannel(botToken, channelId, limit = 25, fallbackName 
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL) return hit.data;
 
-  const headers = { Authorization: `Bot ${botToken}` };
+  const headers = {
+    Authorization: `Bot ${botToken}`,
+    "User-Agent": "SnowayRealmsWeb (https://play.snoway.hu, 2.0)"
+  };
+
   const [msgRes, chRes] = await Promise.all([
-    fetch(`${API}/channels/${encodeURIComponent(targetId)}/messages?limit=${limit}`, { headers }),
-    fetch(`${API}/channels/${encodeURIComponent(targetId)}`, { headers }).catch(() => null)
+    fetch(`${API}/channels/${encodeURIComponent(targetId)}/messages?limit=${limit}`, {
+      headers,
+      signal: AbortSignal.timeout(8000)
+    }),
+    fetch(`${API}/channels/${encodeURIComponent(targetId)}`, {
+      headers,
+      signal: AbortSignal.timeout(8000)
+    }).catch(() => null)
   ]);
-  if (!msgRes.ok) throw new Error(`Discord API hiba (${msgRes.status})`);
+
+  if (!msgRes.ok) {
+    const errBody = await msgRes.text().catch(() => "");
+    throw new Error(`Discord API hiba (${msgRes.status}) [csatorna: ${targetId}]: ${errBody.slice(0, 140)}`);
+  }
 
   const raw = await msgRes.json();
   let channelName = fallbackName;
@@ -104,23 +126,49 @@ export async function getDiscordChannelFeed(feedOrChannelId, limit = 25) {
   const key = String(feedOrChannelId || "").trim();
 
   if (key === "story") {
-    const story = await fetchSingleChannel(env.botToken, env.storyChannelId, limit, "történet").catch(() => null);
+    if (!env.botToken || !env.storyChannelId) {
+      return { configured: false, channelName: "történet", items: [] };
+    }
+    const story = await fetchSingleChannel(env.botToken, env.storyChannelId, limit, "történet");
     return {
-      configured: Boolean(env.botToken && env.storyChannelId),
-      channelName: story?.channelName || "történet",
-      items: story?.items ?? []
+      configured: true,
+      channelName: story.channelName || "történet",
+      items: story.items
     };
   }
 
   if (key === "handbook") {
+    if (!env.botToken || (!env.rulesChannelId && !env.infoChannelId)) {
+      return {
+        configured: false,
+        channelName: "kézikönyv",
+        rules: [],
+        rulesChannelName: "szabályzat",
+        info: [],
+        infoChannelName: "információk",
+        items: []
+      };
+    }
+
     const [rules, info] = await Promise.all([
-      fetchSingleChannel(env.botToken, env.rulesChannelId, limit, "szabályzat").catch(() => null),
-      fetchSingleChannel(env.infoChannelId, limit, "információk").catch(() => null)
+      env.rulesChannelId
+        ? fetchSingleChannel(env.botToken, env.rulesChannelId, limit, "szabályzat").catch(err => {
+            console.warn("[discord-rules]", err.message);
+            return null;
+          })
+        : Promise.resolve(null),
+      env.infoChannelId
+        ? fetchSingleChannel(env.botToken, env.infoChannelId, limit, "információk").catch(err => {
+            console.warn("[discord-info]", err.message);
+            return null;
+          })
+        : Promise.resolve(null)
     ]);
+
     const rulesItems = rules?.items ?? [];
     const infoItems = info?.items ?? [];
     return {
-      configured: Boolean(env.botToken && (env.rulesChannelId || env.infoChannelId)),
+      configured: true,
       channelName: rules?.channelName || info?.channelName || "kézikönyv",
       rules: rulesItems,
       rulesChannelName: rules?.channelName || "szabályzat",
