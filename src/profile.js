@@ -515,20 +515,41 @@ async function getKillsAndDeaths(uuid) {
 }
 
 const tableCache = new Map();
+const dbPools = [
+  { name: "world", pool: worldDb },
+  { name: "login", pool: loginDb },
+  { name: "economy", pool: economyDb }
+];
+
+async function findTableAcrossDbs(pattern) {
+  const key = `all:${pattern}`;
+  if (tableCache.has(key)) return tableCache.get(key);
+  for (const entry of dbPools) {
+    try {
+      const [tables] = await entry.pool.query("SHOW TABLES LIKE ?", [pattern]);
+      if (tables && tables[0]) {
+        const found = { dbName: entry.name, pool: entry.pool, table: String(Object.values(tables[0])[0]) };
+        tableCache.set(key, found);
+        return found;
+      }
+    } catch { /* ignore */ }
+  }
+  tableCache.set(key, null);
+  return null;
+}
+
 async function findTable(pattern) {
-  if (tableCache.has(pattern)) return tableCache.get(pattern);
-  const [tables] = await worldDb.query("SHOW TABLES LIKE ?", [pattern]);
-  const name = tables[0] ? String(Object.values(tables[0])[0]) : null;
-  tableCache.set(pattern, name);
-  return name;
+  const found = await findTableAcrossDbs(pattern);
+  return found ? found.table : null;
 }
 
 async function getMineBlockPlaced(uuids, username) {
   const cleans = uuids.map(normalizeUuidClean).filter(Boolean);
   try {
-    const table = await findTable("%mineblock%");
-    if (!table) return null;
-    const [cols] = await worldDb.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
+    const found = await findTableAcrossDbs("%mineblock%");
+    if (!found) return null;
+    const { pool: db, table } = found;
+    const [cols] = await db.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
     const colNames = cols.map(c => String(c.Field).toLowerCase());
 
     const whereParts = [];
@@ -554,14 +575,14 @@ async function getMineBlockPlaced(uuids, username) {
       .find(col => colNames.includes(col));
 
     if (countCol) {
-      const [rows] = await worldDb.query(
+      const [rows] = await db.query(
         `SELECT SUM(${escapeId(countCol)}) AS total FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")}`,
         params
       );
       if (rows[0]?.total != null) return num(rows[0].total);
     }
 
-    const [rows] = await worldDb.query(
+    const [rows] = await db.query(
       `SELECT COUNT(*) AS total FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")}`,
       params
     );
@@ -576,16 +597,21 @@ async function getVanillaStats(uuids, username) {
   const out = { kills: null, deaths: null, blocksPlaced: null, playtimeTicks: null, xpLevel: null };
   const cleans = uuids.map(normalizeUuidClean).filter(Boolean);
   try {
-    const table = await findTable("databridge%stat%");
-    if (!table) return out;
-    const [cols] = await worldDb.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
+    const found = await findTableAcrossDbs("databridge%stat%");
+    if (!found) return out;
+    const { pool: db, table } = found;
+    const [cols] = await db.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
     const colNames = cols.map(c => String(c.Field).toLowerCase());
     const whereParts = [];
     const params = [];
-    if (cleans.length && colNames.includes("uuid")) {
+    if (cleans.length) {
       const ph = cleans.map(() => "?").join(", ");
-      whereParts.push(`REPLACE(LOWER(uuid), '-', '') IN (${ph})`);
-      params.push(...cleans);
+      for (const uCol of ["uuid", "player_uuid", "id"]) {
+        if (colNames.includes(uCol)) {
+          whereParts.push(`REPLACE(LOWER(${escapeId(uCol)}), '-', '') IN (${ph})`);
+          params.push(...cleans);
+        }
+      }
     }
     for (const nameCol of ["username", "player_name", "name", "nickname"]) {
       if (colNames.includes(nameCol) && username) {
@@ -594,9 +620,9 @@ async function getVanillaStats(uuids, username) {
       }
     }
     if (!whereParts.length) return out;
-    const [rows] = await worldDb.query(`SELECT * FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")} LIMIT 1`, params);
-    if (!rows[0]) return out;
-    const row = rows[0];
+    const [rows] = await db.query(`SELECT * FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")} LIMIT 10`, params);
+    if (!rows || !rows[0]) return out;
+    const row = rows.find(r => r.xp_level != null || r.vanilla_stats_json != null) || rows[0];
     out.xpLevel = nullableNum(row.xp_level);
 
     let stats = row.vanilla_stats_json;
@@ -842,16 +868,21 @@ function parseDataBridgeBlobArray(blob, expectedLength) {
 async function getInventoryDetails(uuids, username) {
   const cleans = uuids.map(normalizeUuidClean).filter(Boolean);
   try {
-    const table = await findTable("databridge%inv%");
-    if (!table) return null;
-    const [cols] = await worldDb.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
+    const found = await findTableAcrossDbs("databridge%inv%");
+    if (!found) return null;
+    const { pool: db, table } = found;
+    const [cols] = await db.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
     const colNames = cols.map(c => String(c.Field).toLowerCase());
     const whereParts = [];
     const params = [];
-    if (cleans.length && colNames.includes("uuid")) {
+    if (cleans.length) {
       const ph = cleans.map(() => "?").join(", ");
-      whereParts.push(`REPLACE(LOWER(uuid), '-', '') IN (${ph})`);
-      params.push(...cleans);
+      for (const uCol of ["uuid", "player_uuid", "id"]) {
+        if (colNames.includes(uCol)) {
+          whereParts.push(`REPLACE(LOWER(${escapeId(uCol)}), '-', '') IN (${ph})`);
+          params.push(...cleans);
+        }
+      }
     }
     for (const nameCol of ["username", "player_name", "name", "nickname"]) {
       if (colNames.includes(nameCol) && username) {
@@ -860,11 +891,12 @@ async function getInventoryDetails(uuids, username) {
       }
     }
     if (!whereParts.length) return null;
-    const [rows] = await worldDb.query(
-      `SELECT * FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")} ORDER BY (inventory_blob IS NOT NULL) DESC LIMIT 1`,
+    const [rows] = await db.query(
+      `SELECT * FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")} LIMIT 15`,
       params
     );
-    if (!rows[0]) return null;
+    if (!rows || !rows[0]) return null;
+    const bestRow = rows.find(r => r.inventory_blob || r.armor_blob || r.offhand_blob || r.enderchest_blob) || rows[0];
     const row = rows[0];
 
     const slots = parseDataBridgeBlobArray(row.inventory_blob, 36);
@@ -933,9 +965,21 @@ export async function buildProfile(auth) {
     ? rank
     : { name: String(rank || "default"), group: String(rank || "default"), raw: String(rank || "default") };
 
+  const [mbTbl, stTbl, invTbl] = await Promise.all([
+    findTableAcrossDbs("%mineblock%"),
+    findTableAcrossDbs("databridge%stat%"),
+    findTableAcrossDbs("databridge%inv%")
+  ]);
+
   return {
     name,
     uuid,
+    _debug: {
+      candidateUuids: effectiveUuids,
+      mineblockTable: mbTbl ? `${mbTbl.dbName}.${mbTbl.table}` : null,
+      statsTable: stTbl ? `${stTbl.dbName}.${stTbl.table}` : null,
+      inventoryTable: invTbl ? `${invTbl.dbName}.${invTbl.table}` : null
+    },
     rank: rankObj.name || "default",
     rankGroup: rankObj.group || "default",
     rankRaw: rankObj.raw || rankObj.name || "default",
