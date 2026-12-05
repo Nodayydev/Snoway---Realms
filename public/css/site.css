@@ -727,3 +727,73 @@ h4.dc-msg__heading {
   gap: .8rem;
   margin-top: 1.25rem;
 }
+
+/* Discord pontos nézet finomítások (v10) */
+.dc-msg__author-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .4rem;
+}
+
+.dc-msg__author {
+  font-weight: 600;
+  color: #f2f3f5;
+  font-size: .98rem;
+}
+
+.dc-msg__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: .2rem;
+  padding: .05rem .35rem;
+  border-radius: 3px;
+  background: #5865f2;
+  color: #ffffff;
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+  line-height: 1.25;
+}
+
+.dc-msg__time--inline {
+  margin-left: .15rem;
+  font-size: .72rem;
+  color: #949ba4;
+}
+
+.dc-msg__body p {
+  white-space: pre-line;
+}
+
+.dc-msg__quote {
+  margin: .15rem 0;
+  padding: .08rem 0 .08rem .75rem;
+  border-left: 3px solid #4e5058;
+  border-radius: 1px;
+  background: transparent;
+  color: #dbdee1;
+  font-style: normal;
+}
+
+.dc-spoiler {
+  display: inline-block;
+  background: #1e1f22;
+  color: transparent;
+  border-radius: 3px;
+  padding: 0 .25rem;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.dc-spoiler:hover {
+  background: #25272b;
+}
+
+.dc-spoiler.is-revealed {
+  background: #383a40;
+  color: #dbdee1;
+  user-select: auto;
+}
