@@ -841,10 +841,20 @@
     if (navAvatar && player.skins?.avatar) {
       navAvatar.src = player.skins.avatar;
       navAvatar.hidden = false;
-      if (navIcon) navIcon.hidden = true;
+      navAvatar.style.display = "block";
+      if (navIcon) {
+        navIcon.hidden = true;
+        navIcon.style.display = "none";
+      }
     } else {
-      if (navAvatar) navAvatar.hidden = true;
-      if (navIcon) navIcon.hidden = false;
+      if (navAvatar) {
+        navAvatar.hidden = true;
+        navAvatar.style.display = "none";
+      }
+      if (navIcon) {
+        navIcon.hidden = false;
+        navIcon.style.display = "";
+      }
     }
     loginButton?.setAttribute("aria-label", `Belépve: ${player.name}. Profil megnyitása`);
   }
@@ -960,7 +970,7 @@
     const navIcon = $("#loginButtonIcon");
     const navAvatar = $("#loginButtonAvatar");
     if (navAvatar) { navAvatar.hidden = true; navAvatar.src = ""; }
-    if (navIcon) navIcon.hidden = false;
+    if (navIcon) { navIcon.hidden = false; navIcon.style.display = ""; }
     loginButton?.setAttribute("aria-label", "Játékos belépés");
     loginButton?.focus();
   });
