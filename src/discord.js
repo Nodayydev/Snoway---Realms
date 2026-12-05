@@ -1,118 +1,110 @@
-import { config } from "./config.js";
+import { discordCfg } from "./config.js";
 
+const API = "https://discord.com/api/v10";
+const CACHE_TTL = 120_000;
 const cache = new Map();
-const inFlight = new Map();
 
-function buildMessageUrl(guildId, channelId, messageId) {
-  if (!guildId || !channelId || !messageId) return config.site.discordUrl || null;
-  return `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
-}
-
-function buildChannelUrl(guildId, channelId) {
-  if (!guildId || !channelId) return config.site.discordUrl || null;
-  return `https://discord.com/channels/${guildId}/${channelId}`;
-}
-
-function cleanContent(raw) {
-  return String(raw || "")
-    .replace(/<@!?(\d+)>/g, "@felhasználó")
-    .replace(/<@&(\d+)>/g, "@rang")
-    .replace(/<#(\d+)>/g, "#csatorna")
+function sanitizeBody(text) {
+  return String(text || "")
+    .replace(/<@!?\d+>/g, "@felhasználó")
+    .replace(/<@&\d+>/g, "@rang")
+    .replace(/<#\d+>/g, "#csatorna")
+    .replace(/<a?:([a-zA-Z0-9_]+):\d+>/g, ":$1:")
     .trim();
 }
 
-function splitTitleAndBody(content) {
-  const lines = content.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  if (!lines.length) return { title: "Discord bejegyzés", body: "" };
-  const firstLine = lines[0].replace(/^#+\s*|\*\*/g, "").trim();
-  const title = firstLine.slice(0, 90) || "Discord bejegyzés";
-  const body = lines.slice(1).join("\n") || (lines.length === 1 ? "" : lines[0]);
-  return { title, body };
+function buildAvatarUrl(author) {
+  if (!author || !author.id) return "";
+  if (author.avatar) {
+    const ext = author.avatar.startsWith("a_") ? "gif" : "png";
+    return `https://cdn.discordapp.com/avatars/${author.id}/${author.avatar}.${ext}?size=80`;
+  }
+  const idx = Number(BigInt(author.id) >> 22n) % 6;
+  return `https://cdn.discordapp.com/embed/avatars/${idx}.png`;
 }
 
-async function fetchChannelMessages(channelId) {
-  const { botToken, guildId } = config.discord;
-  if (!botToken || !channelId) {
-    return {
-      configured: false,
-      channelUrl: buildChannelUrl(guildId, channelId),
-      items: []
-    };
+function extractTitle(body, embeds) {
+  const lines = body.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (lines.length) {
+    const first = lines[0].replace(/^#+\s*/, "").replace(/[*_~`>|]/g, "").trim();
+    if (first && first.length <= 90 && lines.length > 1) {
+      return { title: first, rest: lines.slice(1).join("\n") };
+    }
   }
+  const embedTitle = embeds?.find(e => e?.title)?.title;
+  return { title: embedTitle ? String(embedTitle).trim() : "", rest: body };
+}
 
-  const url = `https://discord.com/api/v10/channels/${encodeURIComponent(channelId)}/messages?limit=25`;
-  const response = await fetch(url, {
-    headers: {
-      Authorization: `Bot ${botToken}`,
-      "User-Agent": "SnowayRealmsWeb/2.0"
-    },
-    signal: AbortSignal.timeout(8000)
-  });
-
-  if (!response.ok) {
-    throw new Error(`Discord API HTTP ${response.status}`);
-  }
-
-  const rawMessages = await response.json();
-  const messages = Array.isArray(rawMessages) ? rawMessages : [];
-
-  const items = messages
-    .filter(msg => !msg.webhook_id || msg.content || (Array.isArray(msg.embeds) && msg.embeds.length))
-    .reverse()
-    .map(msg => {
-      const embed = Array.isArray(msg.embeds) && msg.embeds[0] ? msg.embeds[0] : null;
-      const rawText = cleanContent(msg.content || embed?.description || "");
-      const parsed = splitTitleAndBody(rawText);
-      const title = embed?.title ? String(embed.title).slice(0, 90) : parsed.title;
-      const body = msg.content ? rawText : (embed?.description ? cleanContent(embed.description) : parsed.body);
-      const authorName = msg.author?.global_name || msg.author?.username || "Snoway";
-      const avatarUrl = msg.author?.id && msg.author?.avatar
-        ? `https://cdn.discordapp.com/avatars/${msg.author.id}/${msg.author.avatar}.png?size=64`
-        : null;
-
-      return {
-        id: String(msg.id),
-        title,
-        body,
-        author: authorName,
-        avatarUrl,
-        timestamp: msg.timestamp || null,
-        url: buildMessageUrl(guildId, channelId, msg.id)
-      };
-    })
-    .filter(item => item.title || item.body);
-
+function parseEntry(msg) {
+  const embedTexts = (msg.embeds || [])
+    .flatMap(e => [e.title, e.description, ...(e.fields || []).map(f => `${f.name}: ${f.value}`)])
+    .filter(Boolean);
+  const rawBody = sanitizeBody(msg.content) || sanitizeBody(embedTexts.join("\n"));
+  if (!rawBody) return null;
+  const { title, rest } = extractTitle(rawBody, msg.embeds);
+  const author = msg.author || {};
+  const displayName = author.global_name || author.username || "Snoway - Realms";
   return {
-    configured: true,
-    channelUrl: buildChannelUrl(guildId, channelId),
-    items
+    id: msg.id,
+    title,
+    body: rest || rawBody,
+    rawBody,
+    timestamp: msg.timestamp,
+    author: {
+      name: displayName,
+      avatar: buildAvatarUrl(author)
+    }
   };
 }
 
-export async function getDiscordChannelFeed(kind) {
-  const channelId = kind === "handbook"
-    ? config.discord.handbookChannelId
-    : config.discord.storyChannelId;
+async function fetchChannelMessages(channelId, limit = 25) {
+  if (!discordCfg.botToken || !channelId) return null;
+  const key = `${channelId}:${limit}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_TTL) return hit.data;
 
-  const cacheKey = `${kind}:${channelId}`;
-  const now = Date.now();
-  const hit = cache.get(cacheKey);
-  if (hit && hit.expires > now) return hit.data;
-
-  if (!inFlight.has(cacheKey)) {
-    const promise = fetchChannelMessages(channelId)
-      .then(data => {
-        cache.set(cacheKey, { data, expires: Date.now() + config.discord.cacheSeconds * 1000 });
-        return data;
-      })
-      .finally(() => inFlight.delete(cacheKey));
-    inFlight.set(cacheKey, promise);
+  const headers = { Authorization: `Bot ${discordCfg.botToken}` };
+  const [msgRes, chRes] = await Promise.all([
+    fetch(`${API}/channels/${encodeURIComponent(channelId)}/messages?limit=${limit}`, { headers }),
+    fetch(`${API}/channels/${encodeURIComponent(channelId)}`, { headers }).catch(() => null)
+  ]);
+  if (!msgRes.ok) throw new Error(`Discord API hiba (${msgRes.status})`);
+  const raw = await msgRes.json();
+  let channelName = "";
+  if (chRes && chRes.ok) {
+    const ch = await chRes.json().catch(() => null);
+    if (ch?.name) channelName = String(ch.name);
   }
+  const items = (Array.isArray(raw) ? raw : [])
+    .filter(m => m && (m.content || (m.embeds && m.embeds.length)))
+    .reverse()
+    .map(parseEntry)
+    .filter(Boolean);
 
-  try {
-    return await inFlight.get(cacheKey);
-  } catch (error) {
-    if (hit) return hit.data;
-    throw error;
-  }
+  const result = { channelName, items };
+  cache.set(key, { at: Date.now(), data: result });
+  return result;
+}
+
+export async function getHandbookContent() {
+  const [rules, info] = await Promise.all([
+    fetchChannelMessages(discordCfg.rulesChannelId, 30).catch(() => null),
+    fetchChannelMessages(discordCfg.infoChannelId, 30).catch(() => null)
+  ]);
+  return {
+    configured: Boolean(discordCfg.botToken && (discordCfg.rulesChannelId || discordCfg.infoChannelId)),
+    rules: rules?.items ?? [],
+    rulesChannelName: rules?.channelName || "szabályzat",
+    info: info?.items ?? [],
+    infoChannelName: info?.channelName || "információk"
+  };
+}
+
+export async function getStoryContent() {
+  const story = await fetchChannelMessages(discordCfg.storyChannelId, 20).catch(() => null);
+  return {
+    configured: Boolean(discordCfg.botToken && discordCfg.storyChannelId),
+    channelName: story?.channelName || "történet",
+    items: story?.items ?? []
+  };
 }
