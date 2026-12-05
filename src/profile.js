@@ -24,40 +24,107 @@ function warn(scope, error) {
   console.warn(`[profil] ${scope}: ${error.message}`);
 }
 
+function extractTextureHashFromBase64(val) {
+  if (!val) return null;
+  try {
+    const decoded = Buffer.from(String(val), "base64").toString("utf8");
+    const parsed = JSON.parse(decoded);
+    const url = parsed?.textures?.SKIN?.url || "";
+    const match = url.match(/texture\/([0-9a-f]{32,64})$/i);
+    if (match) return match[1];
+  } catch {
+    // nem base64 textúra JSON
+  }
+  return null;
+}
+
 async function resolveSkinKey(uuid, username) {
   const [, clean] = uuidPair(uuid);
-  try {
-    const [cols] = await loginDb.query("SHOW COLUMNS FROM `sr_players`");
-    const colNames = cols.map(c => String(c.Field).toLowerCase());
+  const nameLower = String(username || "").toLowerCase();
 
-    const whereParts = [];
-    const params = [];
-    if (colNames.includes("uuid")) {
-      whereParts.push("REPLACE(LOWER(`uuid`), '-', '') = ?");
-      params.push(clean);
-    }
-    if (colNames.includes("last_known_name")) {
-      whereParts.push("LOWER(`last_known_name`) = ?");
-      params.push(username.toLowerCase());
-    } else if (colNames.includes("nickname")) {
-      whereParts.push("LOWER(`nickname`) = ?");
-      params.push(username.toLowerCase());
-    }
+  const candidateDbs = [
+    { pool: worldDb, label: "world" },
+    { pool: loginDb, label: "login" }
+  ];
 
-    if (whereParts.length > 0) {
-      const [rows] = await loginDb.query(
-        `SELECT * FROM \`sr_players\` WHERE ${whereParts.join(" OR ")} LIMIT 1`,
-        params
-      );
-      const row = rows[0];
-      if (row) {
-        const skinId = String(row.skin_identifier || row.skin_uuid || row.uuid || "").replace(/-/g, "");
-        if (/^[0-9a-f]{32}$/i.test(skinId)) return skinId;
-        if (skinId && !skinId.startsWith("custom:") && !skinId.startsWith("url:")) return skinId;
+  for (const { pool } of candidateDbs) {
+    try {
+      const [tables] = await pool.query("SHOW TABLES LIKE 'sr_player_skins'");
+      if (tables.length > 0) {
+        const [cols] = await pool.query("SHOW COLUMNS FROM `sr_player_skins`");
+        const colNames = cols.map(c => String(c.Field).toLowerCase());
+        const whereParts = [];
+        const params = [];
+
+        if (colNames.includes("uuid")) {
+          whereParts.push("REPLACE(LOWER(`uuid`), '-', '') = ?");
+          params.push(clean);
+        }
+        if (colNames.includes("last_known_name")) {
+          whereParts.push("LOWER(`last_known_name`) = ?");
+          params.push(nameLower);
+        }
+
+        if (whereParts.length > 0) {
+          const [rows] = await pool.query(
+            `SELECT * FROM \`sr_player_skins\` WHERE ${whereParts.join(" OR ")} LIMIT 1`,
+            params
+          );
+          const row = rows[0];
+          if (row) {
+            const texHash = extractTextureHashFromBase64(row.value);
+            if (texHash) return texHash;
+
+            const directId = String(row.skin_identifier || row.skin_uuid || "").replace(/-/g, "");
+            if (/^[0-9a-f]{32}$/i.test(directId)) return directId;
+
+            const rowUuid = String(row.uuid || "").replace(/-/g, "");
+            if (/^[0-9a-f]{32}$/i.test(rowUuid)) return rowUuid;
+          }
+        }
       }
+    } catch {
+      // próbáljuk a következő adatbázist vagy táblát
     }
-  } catch (error) {
-    warn("skinsrestorer", error);
+  }
+
+  for (const { pool, label } of candidateDbs) {
+    try {
+      const [tables] = await pool.query("SHOW TABLES LIKE 'sr_players'");
+      if (tables.length > 0) {
+        const [cols] = await pool.query("SHOW COLUMNS FROM `sr_players`");
+        const colNames = cols.map(c => String(c.Field).toLowerCase());
+        const whereParts = [];
+        const params = [];
+
+        if (colNames.includes("uuid")) {
+          whereParts.push("REPLACE(LOWER(`uuid`), '-', '') = ?");
+          params.push(clean);
+        }
+        if (colNames.includes("last_known_name")) {
+          whereParts.push("LOWER(`last_known_name`) = ?");
+          params.push(nameLower);
+        } else if (colNames.includes("nickname")) {
+          whereParts.push("LOWER(`nickname`) = ?");
+          params.push(nameLower);
+        }
+
+        if (whereParts.length > 0) {
+          const [rows] = await pool.query(
+            `SELECT * FROM \`sr_players\` WHERE ${whereParts.join(" OR ")} LIMIT 1`,
+            params
+          );
+          const row = rows[0];
+          if (row) {
+            const skinId = String(row.skin_identifier || row.skin_uuid || "").replace(/-/g, "");
+            if (/^[0-9a-f]{32}$/i.test(skinId)) return skinId;
+            if (skinId && !skinId.startsWith("custom:") && !skinId.startsWith("url:")) return skinId;
+          }
+        }
+      }
+    } catch (error) {
+      warn(`skinsrestorer(${label})`, error);
+    }
   }
 
   return /^[0-9a-f]{32}$/i.test(clean) ? clean : (username || "Steve");
