@@ -15,7 +15,7 @@
     const response = await fetch(url, { cache: "no-store", ...options });
     let data = {};
     try { data = await response.json(); } catch { /* nem JSON válasz */ }
-    if (!response.ok) throw new Error(data.error || "A kérés nem sikerült.");
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status} hiba`);
     return data;
   }
 
@@ -44,14 +44,11 @@
 
   function legacyToMiniMessage(input) {
     let text = String(input || "");
-    // Bungee/Paper RGB hex: §x§R§R§G§G§B§B or &x&R&R&G&G&B&B
     text = text.replace(/[§&]x(?:[§&]([0-9a-f])){6}/gi, match => {
       const hex = match.replace(/[§&]x/i, "").replace(/[§&]/g, "");
       return `<#${hex}>`;
     });
-    // Spigot/Essentials hex: &#RRGGBB or §#RRGGBB
     text = text.replace(/[§&]#([0-9a-f]{6})/gi, "<#$1>");
-    // Standard legacy color/format codes: §a, &l, §r, etc. (ignore §k obfuscated)
     text = text.replace(/[§&]([0-9a-fk-or])/gi, (_, code) => {
       const lower = code.toLowerCase();
       if (lower === "k") return "";
@@ -83,8 +80,7 @@
   function renderMiniMessageInto(targetEl, rawText, fallbackText = "default", { preserveWhitespace = false } = {}) {
     if (!targetEl) return;
     const normalized = legacyToMiniMessage(rawText);
-    const raw = preserveWhitespace ? normalized.replace(/[
-]+$/g, "") : normalized.trim();
+    const raw = preserveWhitespace ? normalized.replace(/[\r\n]+$/g, "") : normalized.trim();
     targetEl.replaceChildren();
     if (!raw) {
       if (fallbackText) targetEl.textContent = fallbackText;
@@ -414,14 +410,17 @@
   const dateFormat = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", year: "numeric", month: "long", day: "numeric", weekday: "long" });
   function updateClock() {
     const now = new Date();
-    $("#clock").textContent = clockFormat.format(now);
-    $("#date").textContent = dateFormat.format(now);
+    const clockEl = $("#clock");
+    const dateEl = $("#date");
+    if (clockEl) clockEl.textContent = clockFormat.format(now);
+    if (dateEl) dateEl.textContent = dateFormat.format(now);
   }
   updateClock();
   setInterval(updateClock, 15_000);
 
   function renderHeads(names, total) {
     const list = $("#onlineHeads");
+    if (!list) return;
     const items = names.map(name => {
       const li = el("li");
       const img = el("img");
@@ -446,50 +445,61 @@
 
   async function refreshServer() {
     const count = $("#playerCount");
+    const versionEl = $("#version");
+    const softwareEl = $("#software");
+    const motdBox = $("#motd");
+
     try {
       const data = await getJson("/api/server-status");
       const online = Boolean(data.online);
       const players = data.players || {};
       const current = Number(players.online) || 0;
+
       if (online) {
         setOnlineState(true, `${nf.format(current)} játékos online`);
-        count.textContent = `${nf.format(current)} / ${nf.format(players.max || 0)}`;
+        if (count) count.textContent = `${nf.format(current)} / ${nf.format(players.max || 0)}`;
       } else {
         setOnlineState(false, "A szerver most offline");
-        count.textContent = "Offline";
+        if (count) count.textContent = "Offline";
       }
-      $("#version").textContent = data.version || "—";
-      $("#software").textContent = data.software || "—";
+
+      if (versionEl) versionEl.textContent = data.version || "—";
+      if (softwareEl) softwareEl.textContent = data.software || (online ? "Minecraft" : "—");
+
       const sourceLines = Array.isArray(data.motd?.raw) && data.motd.raw.length
         ? data.motd.raw
         : (Array.isArray(data.motd?.clean) ? data.motd.clean : []);
       const expandedLines = sourceLines
-        .flatMap(entry => String(entry ?? "").split(/?
-/))
+        .flatMap(entry => String(entry ?? "").split(/\r?\n/))
         .map(line => line.replace(/\s+$/g, ""));
       const nonEmptyLines = expandedLines.filter(line => line.length > 0);
-      const motdBox = $("#motd");
-      if (nonEmptyLines.length) {
-        motdBox.replaceChildren(...expandedLines.map(line => {
-          const p = el("p", "server-row__motd-line");
-          if (line.length > 0) {
-            renderMiniMessageInto(p, line, "", { preserveWhitespace: true });
-          } else {
-            p.textContent = " ";
-          }
-          return p;
-        }));
-      } else {
-        motdBox.replaceChildren(...(online ? [] : [el("p", "", "A szerver most nem érhető el.")]));
+
+      if (motdBox) {
+        if (nonEmptyLines.length) {
+          motdBox.replaceChildren(...expandedLines.map(line => {
+            const p = el("p", "server-row__motd-line");
+            if (line.length > 0) {
+              renderMiniMessageInto(p, line, "", { preserveWhitespace: true });
+            } else {
+              p.textContent = " ";
+            }
+            return p;
+          }));
+        } else {
+          motdBox.replaceChildren(...(online ? [] : [el("p", "", "A szerver most nem érhető el.")]));
+        }
       }
+
       renderHeads(Array.isArray(players.sample) ? players.sample : [], current);
     } catch (error) {
       setOnlineState(false, "Állapot ismeretlen");
-      count.textContent = "Nem elérhető";
-      $("#motd").replaceChildren(el("p", "", error.message || "Nem sikerült lekérni a szerver állapotát."));
+      if (count) count.textContent = "Nem elérhető";
+      if (versionEl) versionEl.textContent = "—";
+      if (softwareEl) softwareEl.textContent = "—";
+      if (motdBox) motdBox.replaceChildren(el("p", "", error.message || "Nem sikerült lekérni a szerver állapotát."));
     }
   }
-  $("#refreshButton").addEventListener("click", refreshServer);
+  $("#refreshButton")?.addEventListener("click", refreshServer);
 
   function parseDate(value) {
     if (value === null || value === undefined || value === "") return null;
@@ -537,7 +547,10 @@
       }
       const items = Array.isArray(data.items) ? data.items : [];
       if (!items.length) {
-        feed.replaceChildren(el("p", "dc-empty", "Jelenleg nincs megjeleníthető Discord-üzenet."));
+        const msg = data.configured === false
+          ? "A Discord bot token vagy a csatorna azonosító még nincs beállítva a .env fájlban."
+          : "Jelenleg nincs megjeleníthető Discord-üzenet.";
+        feed.replaceChildren(el("p", "dc-empty", msg));
         return;
       }
 
@@ -599,7 +612,7 @@
         }
 
         const bodyWrap = el("div", "dc-msg__body");
-        const bodyText = extractTextValue(item.body) || extractTextValue(item.content) || "";
+        const bodyText = extractTextValue(item.rawBody) || extractTextValue(item.body) || extractTextValue(item.content) || "";
         if (bodyText) {
           appendDiscordMarkdown(bodyWrap, bodyText);
         }
@@ -620,6 +633,7 @@
   let copyTimer;
   async function copyAddress() {
     const status = $("[data-copy-status]");
+    if (!status) return;
     try {
       await navigator.clipboard.writeText(publicAddress);
       status.textContent = `Kimásolva: ${publicAddress} – illeszd be a Minecraftban.`;
@@ -699,6 +713,7 @@
   }
 
   function renderStatsGrid(container, entries) {
+    if (!container) return;
     container.replaceChildren(...entries.map(([label, value]) => {
       const slot = el("div", value === null ? "slot slot--empty" : "slot");
       slot.append(el("span", "", label), el("strong", "", value === null ? "—" : String(value)));
@@ -708,21 +723,30 @@
 
   function renderProfile(player) {
     currentPlayer = player;
-    $("#profileName").textContent = player.name;
-    $("#profileTitle").textContent = `${player.name} profilja`;
+    const profName = $("#profileName");
+    const profTitle = $("#profileTitle");
+    if (profName) profName.textContent = player.name;
+    if (profTitle) profTitle.textContent = `${player.name} profilja`;
     renderMiniMessageInto($("#profileRank"), player.rankRaw || player.rank || "default", player.rank || "default");
-    $("#profileRegistered").textContent = formatDate(player.registeredAt);
-    $("#profileLastLogin").textContent = formatDate(player.lastLoginAt);
+    const profReg = $("#profileRegistered");
+    const profLast = $("#profileLastLogin");
+    if (profReg) profReg.textContent = formatDate(player.registeredAt);
+    if (profLast) profLast.textContent = formatDate(player.lastLoginAt);
 
     const avatar = $("#profileAvatar"), body = $("#profileBody");
-    avatar.src = player.skins?.avatar || "";
-    avatar.alt = "";
-    body.src = player.skins?.body || "";
-    body.alt = `${player.name} skinje`;
+    if (avatar) {
+      avatar.src = player.skins?.avatar || "";
+      avatar.alt = "";
+    }
+    if (body) {
+      body.src = player.skins?.body || "";
+      body.alt = `${player.name} skinje`;
+    }
 
     renderStatsGrid($("#stats"), buildPlayerEntries(player));
 
-    $("#profil").hidden = false;
+    const profSection = $("#profil");
+    if (profSection) profSection.hidden = false;
     const btnText = $("#loginButtonText");
     if (btnText) {
       btnText.textContent = player.name;
@@ -745,16 +769,23 @@
   function renderLookupPlayer(player) {
     const resultBox = $("#lookupResult");
     if (!resultBox) return;
-    $("#lookupName").textContent = player.name;
+    const nameEl = $("#lookupName");
+    if (nameEl) nameEl.textContent = player.name;
     renderMiniMessageInto($("#lookupRank"), player.rankRaw || player.rank || "default", player.rank || "default");
-    $("#lookupRegistered").textContent = formatDate(player.registeredAt);
-    $("#lookupLastLogin").textContent = formatDate(player.lastLoginAt);
+    const regEl = $("#lookupRegistered");
+    const lastEl = $("#lookupLastLogin");
+    if (regEl) regEl.textContent = formatDate(player.registeredAt);
+    if (lastEl) lastEl.textContent = formatDate(player.lastLoginAt);
 
     const avatar = $("#lookupAvatar"), body = $("#lookupBody");
-    avatar.src = player.skins?.avatar || "";
-    avatar.alt = "";
-    body.src = player.skins?.body || "";
-    body.alt = `${player.name} skinje`;
+    if (avatar) {
+      avatar.src = player.skins?.avatar || "";
+      avatar.alt = "";
+    }
+    if (body) {
+      body.src = player.skins?.body || "";
+      body.alt = `${player.name} skinje`;
+    }
 
     renderStatsGrid($("#lookupStats"), buildPlayerEntries(player));
     resultBox.hidden = false;
@@ -770,42 +801,52 @@
 
     if (!username) {
       if (resultBox) resultBox.hidden = true;
-      msg.classList.remove("is-info");
-      msg.textContent = "Írj be egy játékosnevet.";
+      if (msg) {
+        msg.classList.remove("is-info");
+        msg.textContent = "Írj be egy játékosnevet.";
+      }
       input?.focus();
       return;
     }
 
-    btn.disabled = true;
-    msg.classList.add("is-info");
-    msg.textContent = "Adatok lekérése…";
+    if (btn) btn.disabled = true;
+    if (msg) {
+      msg.classList.add("is-info");
+      msg.textContent = "Adatok lekérése…";
+    }
     try {
       const data = await getJson(`/api/player/${encodeURIComponent(username)}`);
       if (!data.ok || !data.player) throw new Error("Nem található ilyen játékos.");
-      msg.textContent = "";
+      if (msg) msg.textContent = "";
       renderLookupPlayer(data.player);
     } catch (error) {
       if (resultBox) resultBox.hidden = true;
-      msg.classList.remove("is-info");
-      msg.textContent = error.message || "Nem sikerült lekérdezni a játékos adatait.";
+      if (msg) {
+        msg.classList.remove("is-info");
+        msg.textContent = error.message || "Nem sikerült lekérdezni a játékos adatait.";
+      }
     } finally {
-      btn.disabled = false;
+      if (btn) btn.disabled = false;
     }
   });
 
-  form.addEventListener("submit", async event => {
+  form?.addEventListener("submit", async event => {
     event.preventDefault();
     const username = form.elements.username.value.trim();
     const password = form.elements.password.value;
     if (!username || !password) {
-      message.classList.remove("is-info");
-      message.textContent = "Add meg a játékosneved és a jelszavad.";
+      if (message) {
+        message.classList.remove("is-info");
+        message.textContent = "Add meg a játékosneved és a jelszavad.";
+      }
       return;
     }
     const submit = form.querySelector("button[type=submit]");
-    submit.disabled = true;
-    message.classList.add("is-info");
-    message.textContent = "Belépés…";
+    if (submit) submit.disabled = true;
+    if (message) {
+      message.classList.add("is-info");
+      message.textContent = "Belépés…";
+    }
     try {
       const result = await getJson("/api/login", {
         method: "POST",
@@ -814,19 +855,24 @@
       });
       if (!result.ok || !result.player) throw new Error("A belépés nem sikerült.");
       form.reset();
-      message.textContent = "";
+      if (message) message.textContent = "";
       closeLogin();
       renderProfile(result.player);
-      $("#profil").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
-      $("#profileTitle").setAttribute("tabindex", "-1");
-      $("#profileTitle").focus({ preventScroll: true });
+      $("#profil")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+      const titleEl = $("#profileTitle");
+      if (titleEl) {
+        titleEl.setAttribute("tabindex", "-1");
+        titleEl.focus({ preventScroll: true });
+      }
     } catch (error) {
-      message.classList.remove("is-info");
-      message.textContent = error.message || "Nem sikerült elérni a belépési szolgáltatást.";
+      if (message) {
+        message.classList.remove("is-info");
+        message.textContent = error.message || "Nem sikerült elérni a belépési szolgáltatást.";
+      }
       form.elements.password.value = "";
       form.elements.password.focus();
     } finally {
-      submit.disabled = false;
+      if (submit) submit.disabled = false;
     }
   });
 
@@ -837,10 +883,11 @@
     }
   });
 
-  $("#logoutButton").addEventListener("click", () => {
+  $("#logoutButton")?.addEventListener("click", () => {
     currentPlayer = null;
-    $("#profil").hidden = true;
-    $("#stats").replaceChildren();
+    const profSection = $("#profil");
+    if (profSection) profSection.hidden = true;
+    $("#stats")?.replaceChildren();
     const btnText = $("#loginButtonText");
     if (btnText) {
       btnText.textContent = "";
