@@ -266,8 +266,8 @@
       overlay.hidden = false;
       if (hint) hint.textContent = "A térkép megnyitásához kattints a Megnyitás gombra.";
     } else {
-      if (!iframe.src) {
-        iframe.src = bluemapUrl;
+      if (!iframe.getAttribute("src")) {
+        iframe.setAttribute("src", bluemapUrl);
       }
       wrap.classList.remove("is-blurred");
       overlay.hidden = true;
@@ -298,35 +298,23 @@
         });
         $$("[data-contact]").forEach(node => { node.hidden = false; });
       }
-      bluemapUrl = cfg.bluemapUrl && /^https?:\/\//i.test(cfg.bluemapUrl) ? cfg.bluemapUrl : "";
+      bluemapUrl = cfg.bluemapEnabled ? "/bluemap/" : (cfg.bluemapUrl && /^(\/|https?:\/\/)/i.test(cfg.bluemapUrl) ? cfg.bluemapUrl : "");
       syncBluemapUi();
     } catch {
       syncBluemapUi();
     }
   }
 
-  const drawer = $("#drawer"), scrim = $("#scrim"), menuButton = $("#menuButton");
-  function setMenu(open) {
-    drawer.hidden = !open;
-    scrim.hidden = !open;
-    menuButton.setAttribute("aria-expanded", String(open));
-    menuButton.setAttribute("aria-label", open ? "Menü bezárása" : "Menü megnyitása");
-    if (open) drawer.querySelector("a")?.focus();
+  const navLinks = $("#navLinks"), menuButton = $("#menuButton");
+  function setMenuVisible(visible) {
+    if (!navLinks || !menuButton) return;
+    navLinks.classList.toggle("is-collapsed", !visible);
+    menuButton.setAttribute("aria-expanded", String(visible));
+    menuButton.setAttribute("aria-label", visible ? "Menü elrejtése" : "Menü megjelenítése");
   }
-  menuButton.addEventListener("click", () => setMenu(drawer.hidden));
-  scrim.addEventListener("click", () => { setMenu(false); menuButton.focus(); });
-  $("#drawerClose").addEventListener("click", () => { setMenu(false); menuButton.focus(); });
-  drawer.addEventListener("click", event => {
-    const link = event.target.closest("a");
-    if (!link) return;
-    setMenu(false);
-    if (link.hasAttribute("data-needs-login") && !currentPlayer) {
-      event.preventDefault();
-      openLogin();
-    }
-  });
-  document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && !drawer.hidden) { setMenu(false); menuButton.focus(); }
+  menuButton?.addEventListener("click", () => {
+    const isCurrentlyVisible = !navLinks.classList.contains("is-collapsed");
+    setMenuVisible(!isCurrentlyVisible);
   });
 
   const clockFormat = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -381,9 +369,11 @@
       }
       $("#version").textContent = data.version || "—";
       $("#software").textContent = data.software || "—";
-      if (data.version) $("#joinVersion").textContent = `Java kiadás, ${data.version} verzió.`;
-      const lines = (data.motd?.clean || []).filter(Boolean);
-      $("#motd").replaceChildren(...(lines.length ? lines : [online ? "A havas birodalom" : "A szerver most nem érhető el."]).map(line => el("p", "", line)));
+      const rawLines = Array.isArray(data.motd?.clean) && data.motd.clean.length
+        ? data.motd.clean
+        : (Array.isArray(data.motd?.raw) ? data.motd.raw.map(s => String(s).replace(/§[0-9a-fk-or]/gi, "")) : []);
+      const lines = rawLines.map(s => String(s).trim()).filter(Boolean);
+      $("#motd").replaceChildren(...(lines.length ? lines : [online ? "" : "A szerver most nem érhető el."]).filter(Boolean).map(line => el("p", "", line)));
       renderHeads(Array.isArray(players.sample) ? players.sample : [], current);
     } catch (error) {
       setOnlineState(false, "Állapot ismeretlen", "–", "az állapot most nem kérhető le");
@@ -608,22 +598,6 @@
     }));
   }
 
-  function renderSkillsList(boxEl, listEl, aura) {
-    const skills = Array.isArray(aura?.skills) ? [...aura.skills].sort((a, b) => b.level - a.level) : [];
-    const maxLevel = Math.max(1, ...skills.map(skill => Number(skill.level) || 0));
-    boxEl.hidden = skills.length === 0;
-    listEl.replaceChildren(...skills.map(skill => {
-      const li = el("li");
-      const bar = el("span", "skills__bar");
-      const fill = el("i");
-      fill.style.width = `${Math.round(((Number(skill.level) || 0) / maxLevel) * 100)}%`;
-      bar.append(fill);
-      const name = String(skill.name || "").replace(/^.*:/, "").replace(/_/g, " ");
-      li.append(el("span", "", name.charAt(0).toUpperCase() + name.slice(1)), el("b", "", `${skill.level}. szint`), bar);
-      return li;
-    }));
-  }
-
   function renderProfile(player) {
     currentPlayer = player;
     $("#profileName").textContent = player.name;
@@ -639,11 +613,25 @@
     body.alt = `${player.name} skinje`;
 
     renderStatsGrid($("#stats"), buildPlayerEntries(player));
-    renderSkillsList($("#skillsBox"), $("#skills"), player.auraSkills);
 
     $("#profil").hidden = false;
-    $("#loginButtonText").textContent = player.name;
-    loginButton.setAttribute("aria-label", `Belépve: ${player.name}. Profil megnyitása`);
+    const btnText = $("#loginButtonText");
+    if (btnText) {
+      btnText.textContent = player.name;
+      btnText.hidden = false;
+    }
+    loginButton?.classList.add("is-logged-in");
+    const navIcon = $("#loginButtonIcon");
+    const navAvatar = $("#loginButtonAvatar");
+    if (navAvatar && player.skins?.avatar) {
+      navAvatar.src = player.skins.avatar;
+      navAvatar.hidden = false;
+      if (navIcon) navIcon.hidden = true;
+    } else {
+      if (navAvatar) navAvatar.hidden = true;
+      if (navIcon) navIcon.hidden = false;
+    }
+    loginButton?.setAttribute("aria-label", `Belépve: ${player.name}. Profil megnyitása`);
   }
 
   function renderLookupPlayer(player) {
@@ -661,7 +649,6 @@
     body.alt = `${player.name} skinje`;
 
     renderStatsGrid($("#lookupStats"), buildPlayerEntries(player));
-    renderSkillsList($("#lookupSkillsBox"), $("#lookupSkills"), player.auraSkills);
     resultBox.hidden = false;
   }
 
@@ -746,10 +733,18 @@
     currentPlayer = null;
     $("#profil").hidden = true;
     $("#stats").replaceChildren();
-    $("#skills").replaceChildren();
-    $("#loginButtonText").textContent = "Belépés";
-    loginButton.removeAttribute("aria-label");
-    loginButton.focus();
+    const btnText = $("#loginButtonText");
+    if (btnText) {
+      btnText.textContent = "";
+      btnText.hidden = true;
+    }
+    loginButton?.classList.remove("is-logged-in");
+    const navIcon = $("#loginButtonIcon");
+    const navAvatar = $("#loginButtonAvatar");
+    if (navAvatar) { navAvatar.hidden = true; navAvatar.src = ""; }
+    if (navIcon) navIcon.hidden = false;
+    loginButton?.setAttribute("aria-label", "Játékos belépés");
+    loginButton?.focus();
   });
 
   function startSnow() {
