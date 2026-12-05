@@ -277,7 +277,23 @@ code { font-family: var(--pixel); color: var(--ice); background: #ffffff0d; padd
 .copy-inline small { font-weight: 400; color: var(--muted); font-size: .78rem; }
 .copy-inline:hover { border-style: solid; }
 
-.story__author { font: 700 .92rem/1.3 var(--pixel); color: var(--ice); margin-bottom: .45rem; }
+.story__author { font: 700 .92rem/1.3 var(--pixel); color: var(--ice); margin-bottom: .6rem; }
+.story__body { display: grid; gap: .6rem; color: #cfdceb; }
+.story__body p { color: #cfdceb; }
+.story__heading { font-family: var(--pixel); color: var(--snow); margin-top: .25rem; }
+h3.story__heading { font-size: 1.2rem; }
+h4.story__heading { font-size: 1.05rem; color: var(--ice-bright); }
+.story__quote {
+  margin: .15rem 0;
+  padding: .65rem .95rem;
+  border-left: 3px solid var(--ice);
+  border-radius: 0 10px 10px 0;
+  background: #050d178c;
+  color: #dcebf7;
+  font-style: normal;
+}
+.story__quote em { font-style: italic; color: var(--ice-bright); }
+.story__quote strong { font-weight: 700; color: var(--snow); }
 
 .profile__head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
 .profile__layout { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 1.5rem; }
