@@ -65,7 +65,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 90;
-  padding: 12px clamp(10px, 2.5vw, 28px);
+  padding: 12px clamp(10px, 2vw, 24px);
   pointer-events: none;
 }
 
@@ -74,13 +74,13 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
   width: 100%;
-  max-width: 1380px;
+  max-width: 1440px;
   margin: 0 auto;
-  padding: 8px 16px;
+  padding: 8px 18px;
   border-radius: 999px;
-  background: rgba(11, 19, 32, 0.84);
+  background: rgba(11, 19, 32, 0.88);
   border: 1px solid var(--border);
   backdrop-filter: blur(14px);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
@@ -89,27 +89,29 @@ body {
 .navpill__brand {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 1.05rem;
+  font-size: 1rem;
   letter-spacing: 0.04em;
   color: var(--text);
   text-decoration: none;
   margin-right: auto;
   padding-left: 6px;
+  white-space: nowrap;
 }
 
 .navpill__links {
   list-style: none;
   display: flex;
   align-items: center;
-  gap: clamp(14px, 2.2vw, 32px);
-  margin: 0 8px 0 auto;
+  gap: clamp(12px, 1.8vw, 26px);
+  margin: 0 6px 0 auto;
   padding: 0;
+  flex-shrink: 0;
 }
 
 .navpill__links a {
   color: var(--muted);
   text-decoration: none;
-  font-size: 0.94rem;
+  font-size: 0.9rem;
   font-weight: 500;
   white-space: nowrap;
   transition: color 0.16s ease;
@@ -148,6 +150,11 @@ body {
 }
 
 /* Mobil fiók */
+.scrim[hidden],
+.drawer[hidden] {
+  display: none !important;
+}
+
 .scrim {
   position: fixed;
   inset: 0;
