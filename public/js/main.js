@@ -26,6 +26,246 @@
     });
   }
 
+  const MM_NAMED_COLORS = {
+    black: "#000000",
+    dark_blue: "#0000aa",
+    dark_green: "#00aa00",
+    dark_aqua: "#00aaaa",
+    dark_red: "#aa0000",
+    dark_purple: "#aa00aa",
+    gold: "#ffaa00",
+    gray: "#aaaaaa",
+    dark_gray: "#555555",
+    blue: "#5555ff",
+    green: "#55ff55",
+    aqua: "#55ffff",
+    red: "#ff5555",
+    light_purple: "#ff55ff",
+    yellow: "#ffff55",
+    white: "#ffffff"
+  };
+
+  function parseHexColor(hex) {
+    const clean = String(hex || "").replace(/^#/, "").trim();
+    if (!/^[0-9a-f]{6}$/i.test(clean)) return null;
+    return [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16)
+    ];
+  }
+
+  function interpolateHex(c1, c2, t) {
+    const r = Math.round(c1[0] + (c2[0] - c1[0]) * t);
+    const g = Math.round(c1[1] + (c2[1] - c1[1]) * t);
+    const b = Math.round(c1[2] + (c2[2] - c1[2]) * t);
+    return `rgb(${r}, ${g}, ${b})`;
+  }
+
+  function renderMiniMessageInto(targetEl, rawText, fallbackText = "default") {
+    if (!targetEl) return;
+    const raw = String(rawText || "").trim();
+    targetEl.replaceChildren();
+
+    if (!raw) {
+      targetEl.textContent = fallbackText;
+      return;
+    }
+
+    if (!raw.includes("<") && !raw.includes(">")) {
+      targetEl.textContent = raw;
+      return;
+    }
+
+    const tokenRegex = /(<[^>]+>)/g;
+    const tokens = raw.split(tokenRegex).filter(Boolean);
+
+    let activeColor = null;
+    let activeGradient = null;
+    let bold = false;
+    let italic = false;
+    let underline = false;
+    let strike = false;
+
+    const styledChars = [];
+
+    for (const tok of tokens) {
+      if (tok.startsWith("<") && tok.endsWith(">")) {
+        const inner = tok.slice(1, -1).trim();
+        const lower = inner.toLowerCase();
+
+        if (lower === "/gradient" || lower === "reset" || lower === "/reset") {
+          activeGradient = null;
+          activeColor = null;
+          bold = false;
+          italic = false;
+          underline = false;
+          strike = false;
+        } else if (lower.startsWith("gradient:")) {
+          const parts = inner.slice("gradient:".length).split(":").map(s => s.trim()).filter(Boolean);
+          const parsedStops = parts.map(parseHexColor).filter(Boolean);
+          if (parsedStops.length >= 2) {
+            activeGradient = { stops: parsedStops };
+            activeColor = null;
+          }
+        } else if (lower === "rainbow" || lower.startsWith("rainbow:")) {
+          activeGradient = {
+            stops: [
+              [255, 85, 85],
+              [255, 170, 0],
+              [255, 255, 85],
+              [85, 255, 85],
+              [85, 255, 255],
+              [170, 85, 255]
+            ]
+          };
+          activeColor = null;
+        } else if (lower === "b" || lower === "bold") {
+          bold = true;
+        } else if (lower === "/b" || lower === "/bold") {
+          bold = false;
+        } else if (lower === "i" || lower === "italic" || lower === "em") {
+          italic = true;
+        } else if (lower === "/i" || lower === "/italic" || lower === "/em") {
+          italic = false;
+        } else if (lower === "u" || lower === "underlined") {
+          underline = true;
+        } else if (lower === "/u" || lower === "/underlined") {
+          underline = false;
+        } else if (lower === "st" || lower === "strikethrough") {
+          strike = true;
+        } else if (lower === "/st" || lower === "/strikethrough") {
+          strike = false;
+        } else if (lower.startsWith("#")) {
+          const rgb = parseHexColor(lower);
+          if (rgb) {
+            activeColor = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+            activeGradient = null;
+          }
+        } else if (lower.startsWith("color:#") || lower.startsWith("#")) {
+          const hexPart = lower.replace(/^color:/, "");
+          const rgb = parseHexColor(hexPart);
+          if (rgb) {
+            activeColor = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+            activeGradient = null;
+          }
+        } else if (MM_NAMED_COLORS[lower]) {
+          activeColor = MM_NAMED_COLORS[lower];
+          activeGradient = null;
+        } else if (lower.startsWith("/") && MM_NAMED_COLORS[lower.slice(1)]) {
+          activeColor = null;
+        }
+      } else {
+        for (const ch of tok) {
+          styledChars.push({
+            ch,
+            color: activeColor,
+            gradient: activeGradient ? activeGradient.stops : null,
+            bold,
+            italic,
+            underline,
+            strike
+          });
+        }
+      }
+    }
+
+    if (styledChars.length === 0) {
+      targetEl.textContent = fallbackText;
+      return;
+    }
+
+    const gradIndices = styledChars.map((item, idx) => (item.gradient ? idx : -1)).filter(i => i !== -1);
+    const totalGrad = gradIndices.length;
+
+    styledChars.forEach((item, idx) => {
+      const span = document.createElement("span");
+      span.textContent = item.ch;
+
+      if (item.gradient && item.gradient.length >= 2 && totalGrad > 0) {
+        const posInGrad = gradIndices.indexOf(idx);
+        const t = totalGrad <= 1 ? 0 : posInGrad / (totalGrad - 1);
+        const segCount = item.gradient.length - 1;
+        const scaled = t * segCount;
+        const segIdx = Math.min(segCount - 1, Math.floor(scaled));
+        const localT = scaled - segIdx;
+        span.style.color = interpolateHex(item.gradient[segIdx], item.gradient[segIdx + 1], localT);
+      } else if (item.color) {
+        span.style.color = item.color;
+      }
+
+      if (item.bold) span.style.fontWeight = "700";
+      if (item.italic) span.style.fontStyle = "italic";
+      const decos = [];
+      if (item.underline) decos.push("underline");
+      if (item.strike) decos.push("line-through");
+      if (decos.length) span.style.textDecoration = decos.join(" ");
+
+      targetEl.appendChild(span);
+    });
+  }
+
+  function enableSkinRotator(modelBox, imgEl) {
+    if (!modelBox || !imgEl) return;
+    if (modelBox.dataset.rotatorBound === "1") return;
+    modelBox.dataset.rotatorBound = "1";
+
+    let yaw = 24;
+    let dragging = false;
+    let startX = 0;
+    let startYaw = 24;
+
+    modelBox.style.touchAction = "none";
+    modelBox.style.cursor = "grab";
+    modelBox.style.perspective = "700px";
+    modelBox.title = "Húzd balra vagy jobbra a forgatáshoz";
+
+    imgEl.draggable = false;
+    imgEl.style.userSelect = "none";
+    imgEl.style.webkitUserDrag = "none";
+    imgEl.style.transformStyle = "preserve-3d";
+    imgEl.style.transition = "transform 140ms ease-out";
+
+    function applyTransform() {
+      const rad = (yaw * Math.PI) / 180;
+      const scaleX = Math.max(0.28, Math.abs(Math.cos(rad)));
+      imgEl.style.transform = `rotateY(${yaw}deg) scaleX(${scaleX.toFixed(3)})`;
+    }
+
+    applyTransform();
+
+    modelBox.addEventListener("pointerdown", event => {
+      if (event.button !== undefined && event.button !== 0 && event.pointerType === "mouse") return;
+      dragging = true;
+      startX = event.clientX;
+      startYaw = yaw;
+      modelBox.style.cursor = "grabbing";
+      imgEl.style.transition = "none";
+      try { modelBox.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+    });
+
+    modelBox.addEventListener("pointermove", event => {
+      if (!dragging) return;
+      const dx = event.clientX - startX;
+      yaw = startYaw + dx * 0.9;
+      applyTransform();
+    });
+
+    function stopDrag(event) {
+      if (!dragging) return;
+      dragging = false;
+      modelBox.style.cursor = "grab";
+      imgEl.style.transition = "transform 180ms ease-out";
+      if (event && event.pointerId !== undefined) {
+        try { modelBox.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+      }
+    }
+
+    modelBox.addEventListener("pointerup", stopDrag);
+    modelBox.addEventListener("pointercancel", stopDrag);
+    modelBox.addEventListener("lostpointercapture", stopDrag);
+  }
+
   async function getJson(url, options) {
     const response = await fetch(url, { cache: "no-store", ...options });
     let data = {};
@@ -306,11 +546,12 @@
     currentPlayer = player;
     $("#profileName").textContent = player.name;
     $("#profileTitle").textContent = `${player.name} profilja`;
-    $("#profileRank").textContent = player.rank || "default";
+    renderMiniMessageInto($("#profileRank"), player.rankRaw || player.rank || "default", player.rank || "default");
     $("#profileRegistered").textContent = formatDate(player.registeredAt);
     $("#profileLastLogin").textContent = formatDate(player.lastLoginAt);
 
     const avatar = $("#profileAvatar"), body = $("#profileBody");
+    enableSkinRotator(body?.closest(".profile__model"), body);
     avatar.src = player.skins?.avatar || "/img/snoway-logo.png";
     avatar.alt = "";
     body.src = player.skins?.body || "/img/snoway-logo.png";
@@ -328,11 +569,12 @@
     const resultBox = $("#lookupResult");
     if (!resultBox) return;
     $("#lookupName").textContent = player.name;
-    $("#lookupRank").textContent = player.rank || "default";
+    renderMiniMessageInto($("#lookupRank"), player.rankRaw || player.rank || "default", player.rank || "default");
     $("#lookupRegistered").textContent = formatDate(player.registeredAt);
     $("#lookupLastLogin").textContent = formatDate(player.lastLoginAt);
 
     const avatar = $("#lookupAvatar"), body = $("#lookupBody");
+    enableSkinRotator(body?.closest(".profile__model"), body);
     avatar.src = player.skins?.avatar || "/img/snoway-logo.png";
     avatar.alt = "";
     body.src = player.skins?.body || "/img/snoway-logo.png";
@@ -575,6 +817,8 @@
   attachImageFallback($("#profileBody"), ["/img/snoway-logo.png", "/img/favicon.svg"]);
   attachImageFallback($("#lookupAvatar"), ["/img/snoway-logo.png", "/img/favicon.svg"]);
   attachImageFallback($("#lookupBody"), ["/img/snoway-logo.png", "/img/favicon.svg"]);
+  enableSkinRotator($("#profileBody")?.closest(".profile__model"), $("#profileBody"));
+  enableSkinRotator($("#lookupBody")?.closest(".profile__model"), $("#lookupBody"));
   loadConfig();
   refreshServer();
   loadStoryFeed();
