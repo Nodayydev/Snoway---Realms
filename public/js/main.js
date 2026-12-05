@@ -481,7 +481,7 @@
       if (loadedSkinImg) {
         render3DSkinCanvas(canvas, loadedSkinImg, isSlim, yaw, pitch);
       } else {
-        // Fallback canvas renderer when external skin texture isn't loaded
+        // Részletes 3D-s Minecraft karakter renderelő (fej + sapka, törzs + kabát, karok, lábak) forgatható nézettel
         const rect = canvas.getBoundingClientRect();
         const cssW = Math.max(180, Math.round(rect.width || 240));
         const cssH = Math.max(220, Math.round(rect.height || 290));
@@ -494,29 +494,121 @@
         if (!ctx) return;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, cssW, cssH);
-        const radY = (yaw * Math.PI) / 180;
-        const radX = (pitch * Math.PI) / 180;
-        const tiltX = Math.cos(radY);
-        const shiftX = Math.sin(radY) * 18;
-        const shiftY = Math.sin(radX) * 12;
-        ctx.save();
-        ctx.translate(cssW / 2 + shiftX, cssH / 2 + shiftY);
-        ctx.scale(Math.max(0.35, Math.abs(tiltX)), 1);
-        ctx.fillStyle = "rgba(148, 205, 255, 0.16)";
-        ctx.strokeStyle = "rgba(186, 226, 255, 0.45)";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.roundRect(-42, -96, 84, 192, 10);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "rgba(220, 240, 255, 0.85)";
-        ctx.font = "600 12px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("3D Skin", 0, -6);
-        ctx.fillStyle = "rgba(170, 205, 235, 0.7)";
-        ctx.font = "11px system-ui, sans-serif";
-        ctx.fillText("Húzd a forgatáshoz", 0, 14);
-        ctx.restore();
+
+        // Megpróbálunk domináns színt kinyerni az imgEl-ből (ha már betöltött), egyébként havas/sötét karakter színséma
+        let headColor = "#cfa37e";
+        let hairColor = "#4a3b32";
+        let shirtColor = "#1f2937";
+        let accentColor = "#991b1b";
+        let pantsColor = "#111827";
+
+        try {
+          if (imgEl && imgEl.complete && imgEl.naturalWidth > 0) {
+            const cTmp = document.createElement("canvas");
+            cTmp.width = 16;
+            cTmp.height = 16;
+            const tCtx = cTmp.getContext("2d");
+            tCtx.drawImage(imgEl, 0, 0, 16, 16);
+            const px = tCtx.getImageData(8, 4, 1, 1).data;
+            if (px[3] > 30) {
+              hairColor = `rgb(${px[0]}, ${px[1]}, ${px[2]})`;
+            }
+            const pxFace = tCtx.getImageData(8, 7, 1, 1).data;
+            if (pxFace[3] > 30) {
+              headColor = `rgb(${pxFace[0]}, ${pxFace[1]}, ${pxFace[2]})`;
+            }
+            const pxBody = tCtx.getImageData(8, 11, 1, 1).data;
+            if (pxBody[3] > 30) {
+              shirtColor = `rgb(${pxBody[0]}, ${pxBody[1]}, ${pxBody[2]})`;
+            }
+          }
+        } catch {
+          // CORS esetén maradnak az alapértelmezett színek
+        }
+
+        const yawRad = (yaw * Math.PI) / 180;
+        const pitchRad = (pitch * Math.PI) / 180;
+        const cosY = Math.cos(yawRad), sinY = Math.sin(yawRad);
+        const cosP = Math.cos(pitchRad), sinP = Math.sin(pitchRad);
+        const s = Math.min(cssW / 24, cssH / 36);
+
+        const proj = pt => {
+          const x1 = pt.x * cosY + pt.z * sinY;
+          const z1 = -pt.x * sinY + pt.z * cosY;
+          const y2 = pt.y * cosP - z1 * sinP;
+          const z2 = pt.y * sinP + z1 * cosP;
+          const fov = 420;
+          const f = fov / (fov + z2 + 120);
+          return { x: cssW / 2 + x1 * f, y: cssH / 2 + y2 * f, z: z2 };
+        };
+
+        const boxes = [
+          // Fej + hajréteg
+          { w: 8, h: 8, d: 8, ox: 0, oy: -20, oz: 0, front: headColor, side: headColor, top: hairColor, back: hairColor },
+          { w: 8.6, h: 8.6, d: 8.6, ox: 0, oy: -20, oz: 0, front: null, side: hairColor, top: hairColor, back: hairColor },
+          // Törzs + kabát
+          { w: 8, h: 12, d: 4, ox: 0, oy: -10, oz: 0, front: shirtColor, side: shirtColor, top: shirtColor, back: shirtColor },
+          { w: 8.4, h: 12.3, d: 4.4, ox: 0, oy: -10, oz: 0, front: accentColor, side: shirtColor, top: shirtColor, back: shirtColor },
+          // Jobb kar
+          { w: isSlim ? 3 : 4, h: 12, d: 4, ox: isSlim ? -5.5 : -6, oy: -10, oz: 0, front: shirtColor, side: shirtColor, top: shirtColor, back: shirtColor },
+          // Bal kar
+          { w: isSlim ? 3 : 4, h: 12, d: 4, ox: isSlim ? 5.5 : 6, oy: -10, oz: 0, front: shirtColor, side: shirtColor, top: shirtColor, back: shirtColor },
+          // Jobb láb
+          { w: 4, h: 12, d: 4, ox: -2, oy: 2, oz: 0, front: pantsColor, side: pantsColor, top: pantsColor, back: pantsColor },
+          // Bal láb
+          { w: 4, h: 12, d: 4, ox: 2, oy: 2, oz: 0, front: pantsColor, side: pantsColor, top: pantsColor, back: pantsColor }
+        ];
+
+        const faces = [];
+        for (const b of boxes) {
+          const hw = (b.w * s) / 2, hh = (b.h * s) / 2, hd = (b.d * s) / 2;
+          const cx = b.ox * s, cy = b.oy * s, cz = b.oz * s;
+          const pts = [
+            proj({ x: cx - hw, y: cy - hh, z: cz + hd }),
+            proj({ x: cx + hw, y: cy - hh, z: cz + hd }),
+            proj({ x: cx + hw, y: cy + hh, z: cz + hd }),
+            proj({ x: cx - hw, y: cy + hh, z: cz + hd }),
+            proj({ x: cx - hw, y: cy - hh, z: cz - hd }),
+            proj({ x: cx + hw, y: cy - hh, z: cz - hd }),
+            proj({ x: cx + hw, y: cy + hh, z: cz - hd }),
+            proj({ x: cx - hw, y: cy + hh, z: cz - hd })
+          ];
+          const quads = [
+            { idx: [0, 1, 2, 3], color: b.front, shade: 1.0 },
+            { idx: [5, 4, 7, 6], color: b.back || b.side, shade: 0.72 },
+            { idx: [1, 5, 6, 2], color: b.side, shade: 0.85 },
+            { idx: [4, 0, 3, 7], color: b.side, shade: 0.85 },
+            { idx: [4, 5, 1, 0], color: b.top || b.side, shade: 1.05 },
+            { idx: [3, 2, 6, 7], color: b.side, shade: 0.65 }
+          ];
+          for (const q of quads) {
+            if (!q.color) continue;
+            const p0 = pts[q.idx[0]], p1 = pts[q.idx[1]], p2 = pts[q.idx[2]], p3 = pts[q.idx[3]];
+            const cross = (p1.x - p0.x) * (p2.y - p0.y) - (p1.y - p0.y) * (p2.x - p0.x);
+            if (cross <= 0.01) continue;
+            faces.push({ p0, p1, p2, p3, color: q.color, shade: q.shade, z: (p0.z + p1.z + p2.z + p3.z) / 4 });
+          }
+        }
+        faces.sort((a, b) => a.z - b.z);
+        for (const f of faces) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(f.p0.x, f.p0.y);
+          ctx.lineTo(f.p1.x, f.p1.y);
+          ctx.lineTo(f.p2.x, f.p2.y);
+          ctx.lineTo(f.p3.x, f.p3.y);
+          ctx.closePath();
+          ctx.fillStyle = f.color;
+          ctx.fill();
+          if (f.shade !== 1.0) {
+            ctx.fillStyle = f.shade > 1 ? "rgba(255,255,255,0.08)" : `rgba(2,6,23,${Math.min(0.45, (1 - f.shade) * 0.8)})`;
+            ctx.fill();
+          }
+          ctx.strokeStyle = "rgba(15, 23, 42, 0.28)";
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     };
 
