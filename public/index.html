@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Snoway - Realms — Havas Minecraft világ</title>
-  <meta name="description" content="Snoway - Realms: havas Minecraft szerver. Élő játékosszám, csatlakozási útmutató, BlueMap térkép, játékoskereső és közösségi történet.">
+  <meta name="description" content="Snoway - Realms: havas Minecraft szerver. Élő játékosszám, BlueMap térkép, játékoskereső és közösségi történet.">
   <link rel="icon" type="image/svg+xml" href="/img/favicon.svg">
   <link rel="stylesheet" href="/css/site.css">
 </head>
@@ -22,7 +22,6 @@
 
       <ul class="navpill__links">
         <li><a href="#allapot">Állapot</a></li>
-        <li><a href="#csatlakozas">Csatlakozás</a></li>
         <li><a href="#bluemap">BlueMap</a></li>
         <li><a href="#tortenet">Történet</a></li>
         <li><a href="/kezikonyv">Kézikönyv</a></li>
@@ -41,7 +40,6 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.3 19.71 2.89 18.3 9.17 12 2.89 5.71 4.3 4.29l6.29 6.3 6.29-6.3z"/></svg>
     </button>
     <a href="#allapot">Állapot</a>
-    <a href="#csatlakozas">Csatlakozás</a>
     <a href="#bluemap">BlueMap</a>
     <a href="#tortenet">Történet</a>
     <a href="/kezikonyv">Kézikönyv</a>
@@ -51,7 +49,7 @@
   <section class="hero hero--center" aria-labelledby="heroTitle">
     <canvas class="hero__snow" id="snow" aria-hidden="true"></canvas>
     <div class="hero__inner">
-      <img class="hero__logo" src="/img/logo.svg" alt="Snoway - Realms címer" width="300" height="300">
+      <img class="hero__logo" id="heroLogo" src="/img/snoway-logo.png" alt="Snoway - Realms címer" width="300" height="300">
       <div class="online-pill" role="status" aria-live="polite">
         <span class="dot" id="heroDot" aria-hidden="true"></span>
         <span id="heroOnline">Állapot ellenőrzése…</span>
@@ -65,7 +63,7 @@
             <svg viewBox="0 0 24 24"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></svg>
           </span>
         </button>
-        <a class="btn btn--ghost btn--large" href="#csatlakozas">Csatlakozás</a>
+        <a class="btn btn--ghost btn--large" href="#allapot">Állapot</a>
       </div>
       <p class="hero__lead" data-copy-status role="status" aria-live="polite"></p>
     </div>
@@ -86,7 +84,7 @@
           </button>
 
           <div class="server-row">
-            <img class="server-row__icon" src="/img/server-icon.png" alt="Snoway - Realms ikon" width="56" height="56">
+            <img class="server-row__icon" id="serverIcon" src="/img/snoway-logo.png" alt="Snoway - Realms ikon" width="56" height="56">
             <div>
               <div class="server-row__name">Snoway - Realms</div>
               <div class="server-row__motd" id="motd"><p>Állapot lekérése…</p></div>
@@ -121,29 +119,6 @@
           <p data-address>play.snoway.hu</p>
         </div>
       </div>
-    </section>
-
-    <section class="block" id="csatlakozas" aria-labelledby="joinTitle">
-      <h2 class="section-title" id="joinTitle">Csatlakozás</h2>
-      <p class="hero__lead" id="joinVersion">Java kiadás.</p>
-
-      <ol class="join-steps">
-        <li class="block">
-          <strong>Nyisd meg a Minecraftot</strong>
-          <span>Indítsd el a játékot a szerverrel egyező Java verzióval.</span>
-        </li>
-        <li class="block">
-          <strong>Másold ki a címet</strong>
-          <button class="copy-inline" type="button" data-copy-ip>
-            <span data-address>play.snoway.hu</span> <small>másolás</small>
-          </button>
-          <span>Add hozzá a többjátékos listához.</span>
-        </li>
-        <li class="block">
-          <strong>Lépj be a birodalomba</strong>
-          <span>Az első belépéskor regisztrálj, majd kezdődhet a kaland.</span>
-        </li>
-      </ol>
     </section>
 
     <section class="block" id="bluemap" aria-labelledby="bluemapTitle">
@@ -253,7 +228,7 @@
 
   <section class="glow" aria-labelledby="glowTitle">
     <div class="glow__inner">
-      <img class="glow__avatar" src="/img/server-icon.png" alt="" width="72" height="72" loading="lazy">
+      <img class="glow__avatar" id="glowAvatar" src="/img/snoway-logo.png" alt="" width="72" height="72" loading="lazy">
       <h2 class="glow__title" id="glowTitle">Vár a havas birodalom</h2>
       <p class="glow__text">Csatlakozz a szerverhez, építs a közösséggel, és kövesd a legfrissebb híreket.</p>
       <div class="glow__actions">
