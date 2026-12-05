@@ -407,6 +407,7 @@ async function getBalance(uuids, name) {
     warn("economy", error);
   }
 
+  // Auto-discover economy table across worldDb and loginDb
   for (const pool of [worldDb, loginDb]) {
     try {
       const [tables] = await pool.query("SHOW TABLES");
@@ -543,6 +544,7 @@ async function findAllTablesAcrossDbs(pattern) {
 async function findTableAcrossDbs(pattern) {
   const matches = await findAllTablesAcrossDbs(pattern);
   if (!matches.length) return null;
+  // Prefer exact/non-gamemode inventory table if multiple match
   const preferred = matches.find(m => m.table.toLowerCase() === "databridge_inventories")
     || matches.find(m => !m.table.toLowerCase().includes("gamemode"))
     || matches[0];
@@ -904,6 +906,7 @@ function parseDataBridgeBlobArray(blob, expectedLength) {
     const buf = decompressMaybeGzip(blob);
     if (!buf || !buf.length) return empty;
 
+    // 1) Try UTF-8 JSON array (DataBridge standard format: JSON array of serialized ItemStacks)
     const text = buf.toString("utf8").trim();
     if (text.startsWith("[") || text.startsWith("{")) {
       const parsed = JSON.parse(text);
@@ -911,10 +914,12 @@ function parseDataBridgeBlobArray(blob, expectedLength) {
         return Array.from({ length: expectedLength }, (_, idx) => decodeDataBridgeItemSlot(parsed[idx]));
       }
       if (parsed && typeof parsed === "object") {
+        // Object keyed by slot index {"0": ..., "1": ...}
         return Array.from({ length: expectedLength }, (_, idx) => decodeDataBridgeItemSlot(parsed[String(idx)]));
       }
     }
 
+    // 2) Try direct Compound NBT root containing items/slots list
     const nbt = parseNbtBuffer(buf);
     if (nbt && typeof nbt === "object") {
       const list = nbt.items || nbt.Items || nbt.slots || nbt.inventory || Object.values(nbt).find(Array.isArray);
@@ -1082,7 +1087,7 @@ export async function buildProfile(auth) {
     : { name: String(rank || "default"), group: String(rank || "default"), raw: String(rank || "default") };
 
   const [mbTbl, stTbl, invTbl, worldTablesRaw, loginTablesRaw] = await Promise.all([
-    findTableAcrossDbs("mb_blocks").then(r => r || findTableAcrossDbs("%mineblock%")),
+    findTableAcrossDbs("%mineblock%"),
     findTableAcrossDbs("databridge%stat%"),
     findTableAcrossDbs("databridge%inv%"),
     worldDb.query("SHOW TABLES").then(([r]) => r.map(x => String(Object.values(x)[0]))).catch(() => []),
