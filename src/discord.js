@@ -1,8 +1,15 @@
-import { discordCfg } from "./config.js";
-
 const API = "https://discord.com/api/v10";
 const CACHE_TTL = 120_000;
 const cache = new Map();
+
+function getDiscordEnv() {
+  return {
+    botToken: String(process.env.DISCORD_BOT_TOKEN || "").trim(),
+    rulesChannelId: String(process.env.DISCORD_RULES_CHANNEL_ID || "").trim(),
+    infoChannelId: String(process.env.DISCORD_INFO_CHANNEL_ID || "").trim(),
+    storyChannelId: String(process.env.DISCORD_STORY_CHANNEL_ID || "").trim()
+  };
+}
 
 function sanitizeBody(text) {
   return String(text || "")
@@ -43,7 +50,7 @@ function parseEntry(msg) {
   if (!rawBody) return null;
   const { title, rest } = extractTitle(rawBody, msg.embeds);
   const author = msg.author || {};
-  const displayName = author.global_name || author.username || "Snoway - Realms";
+  const displayName = author.global_name || author.username || "Nodayy";
   return {
     id: msg.id,
     title,
@@ -57,13 +64,13 @@ function parseEntry(msg) {
   };
 }
 
-async function fetchChannelMessages(channelId, limit = 25) {
-  if (!discordCfg.botToken || !channelId) return null;
+async function fetchChannelMessages(botToken, channelId, limit = 25) {
+  if (!botToken || !channelId) return null;
   const key = `${channelId}:${limit}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL) return hit.data;
 
-  const headers = { Authorization: `Bot ${discordCfg.botToken}` };
+  const headers = { Authorization: `Bot ${botToken}` };
   const [msgRes, chRes] = await Promise.all([
     fetch(`${API}/channels/${encodeURIComponent(channelId)}/messages?limit=${limit}`, { headers }),
     fetch(`${API}/channels/${encodeURIComponent(channelId)}`, { headers }).catch(() => null)
@@ -87,12 +94,13 @@ async function fetchChannelMessages(channelId, limit = 25) {
 }
 
 export async function getHandbookContent() {
+  const env = getDiscordEnv();
   const [rules, info] = await Promise.all([
-    fetchChannelMessages(discordCfg.rulesChannelId, 30).catch(() => null),
-    fetchChannelMessages(discordCfg.infoChannelId, 30).catch(() => null)
+    fetchChannelMessages(env.botToken, env.rulesChannelId, 30).catch(() => null),
+    fetchChannelMessages(env.infoChannelId, 30).catch(() => null)
   ]);
   return {
-    configured: Boolean(discordCfg.botToken && (discordCfg.rulesChannelId || discordCfg.infoChannelId)),
+    configured: Boolean(env.botToken && (env.rulesChannelId || env.infoChannelId)),
     rules: rules?.items ?? [],
     rulesChannelName: rules?.channelName || "szabályzat",
     info: info?.items ?? [],
@@ -101,9 +109,10 @@ export async function getHandbookContent() {
 }
 
 export async function getStoryContent() {
-  const story = await fetchChannelMessages(discordCfg.storyChannelId, 20).catch(() => null);
+  const env = getDiscordEnv();
+  const story = await fetchChannelMessages(env.storyChannelId, 20).catch(() => null);
   return {
-    configured: Boolean(discordCfg.botToken && discordCfg.storyChannelId),
+    configured: Boolean(env.botToken && env.storyChannelId),
     channelName: story?.channelName || "történet",
     items: story?.items ?? []
   };
