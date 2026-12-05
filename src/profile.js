@@ -24,25 +24,21 @@ function warn(scope, error) {
   console.warn(`[profil] ${scope}: ${error.message}`);
 }
 
-function extractTextureInfoFromBase64(val) {
+function extractTextureHashFromBase64(val) {
   if (!val) return null;
   try {
     const decoded = Buffer.from(String(val), "base64").toString("utf8");
     const parsed = JSON.parse(decoded);
     const url = parsed?.textures?.SKIN?.url || "";
     const match = url.match(/texture\/([0-9a-f]{32,64})$/i);
-    return {
-      url: url ? url.replace(/^http:\/\//i, "https://") : null,
-      hash: match ? match[1].toLowerCase() : null,
-      profileName: parsed?.profileName || null,
-      profileId: parsed?.profileId ? String(parsed.profileId).replace(/-/g, "").toLowerCase() : null
-    };
+    if (match) return match[1];
   } catch {
-    return null;
+    // nem base64 textúra JSON
   }
+  return null;
 }
 
-async function resolveSkinData(uuid, username) {
+async function resolveSkinKey(uuid, username) {
   const [, clean] = uuidPair(uuid);
   const nameLower = String(username || "").toLowerCase();
 
@@ -51,10 +47,46 @@ async function resolveSkinData(uuid, username) {
     { pool: loginDb, label: "login" }
   ];
 
-  let skinIdentifier = null;
-  let textureUrl = null;
-  let profileId = null;
-  let profileName = null;
+  for (const { pool } of candidateDbs) {
+    try {
+      const [tables] = await pool.query("SHOW TABLES LIKE 'sr_player_skins'");
+      if (tables.length > 0) {
+        const [cols] = await pool.query("SHOW COLUMNS FROM `sr_player_skins`");
+        const colNames = cols.map(c => String(c.Field).toLowerCase());
+        const whereParts = [];
+        const params = [];
+
+        if (colNames.includes("uuid")) {
+          whereParts.push("REPLACE(LOWER(`uuid`), '-', '') = ?");
+          params.push(clean);
+        }
+        if (colNames.includes("last_known_name")) {
+          whereParts.push("LOWER(`last_known_name`) = ?");
+          params.push(nameLower);
+        }
+
+        if (whereParts.length > 0) {
+          const [rows] = await pool.query(
+            `SELECT * FROM \`sr_player_skins\` WHERE ${whereParts.join(" OR ")} LIMIT 1`,
+            params
+          );
+          const row = rows[0];
+          if (row) {
+            const texHash = extractTextureHashFromBase64(row.value);
+            if (texHash) return texHash;
+
+            const directId = String(row.skin_identifier || row.skin_uuid || "").replace(/-/g, "");
+            if (/^[0-9a-f]{32}$/i.test(directId)) return directId;
+
+            const rowUuid = String(row.uuid || "").replace(/-/g, "");
+            if (/^[0-9a-f]{32}$/i.test(rowUuid)) return rowUuid;
+          }
+        }
+      }
+    } catch {
+      // próbáljuk a következő adatbázist vagy táblát
+    }
+  }
 
   for (const { pool, label } of candidateDbs) {
     try {
@@ -84,104 +116,136 @@ async function resolveSkinData(uuid, username) {
           );
           const row = rows[0];
           if (row) {
-            const rawId = String(row.skin_identifier || row.skin_uuid || "").trim();
-            if (rawId && !rawId.toLowerCase().startsWith("custom:") && !rawId.toLowerCase().startsWith("url:")) {
-              skinIdentifier = rawId;
-            }
+            const skinId = String(row.skin_identifier || row.skin_uuid || "").replace(/-/g, "");
+            if (/^[0-9a-f]{32}$/i.test(skinId)) return skinId;
+            if (skinId && !skinId.startsWith("custom:") && !skinId.startsWith("url:")) return skinId;
           }
         }
       }
     } catch (error) {
-      warn(`skinsrestorer-players(${label})`, error);
+      warn(`skinsrestorer(${label})`, error);
     }
   }
 
-  for (const { pool, label } of candidateDbs) {
-    try {
-      const [tables] = await pool.query("SHOW TABLES LIKE 'sr_player_skins'");
-      if (tables.length > 0) {
-        const [cols] = await pool.query("SHOW COLUMNS FROM `sr_player_skins`");
-        const colNames = cols.map(c => String(c.Field).toLowerCase());
-        const whereParts = [];
-        const params = [];
-
-        if (colNames.includes("uuid")) {
-          whereParts.push("REPLACE(LOWER(`uuid`), '-', '') = ?");
-          params.push(clean);
-        }
-        if (colNames.includes("last_known_name")) {
-          whereParts.push("LOWER(`last_known_name`) = ?");
-          params.push(nameLower);
-        }
-
-        if (whereParts.length > 0) {
-          const [rows] = await pool.query(
-            `SELECT * FROM \`sr_player_skins\` WHERE ${whereParts.join(" OR ")} LIMIT 1`,
-            params
-          );
-          const row = rows[0];
-          if (row) {
-            const info = extractTextureInfoFromBase64(row.value);
-            if (info) {
-              textureUrl = info.url;
-              profileId = info.profileId;
-              profileName = info.profileName;
-            }
-            if (!skinIdentifier) {
-              const directId = String(row.skin_identifier || row.skin_uuid || "").trim();
-              if (directId && !directId.toLowerCase().startsWith("custom:") && !directId.toLowerCase().startsWith("url:")) {
-                skinIdentifier = directId;
-              }
-            }
-            break;
-          }
-        }
-      }
-    } catch (error) {
-      warn(`skinsrestorer-skins(${label})`, error);
-    }
-  }
-
-  // Az mc-heads.net névre vagy 32 karakteres UUID-ra működik a legmegbízhatóbban
-  const cleanSkinId = skinIdentifier ? skinIdentifier.replace(/-/g, "").toLowerCase() : "";
-  let key = username || "Steve";
-  if (/^[0-9a-f]{32}$/i.test(cleanSkinId)) {
-    key = cleanSkinId;
-  } else if (skinIdentifier) {
-    key = skinIdentifier;
-  } else if (profileId && /^[0-9a-f]{32}$/i.test(profileId)) {
-    key = profileId;
-  } else if (profileName) {
-    key = profileName;
-  } else if (/^[0-9a-f]{32}$/i.test(clean)) {
-    key = clean;
-  }
-
-  return { key, textureUrl };
+  return /^[0-9a-f]{32}$/i.test(clean) ? clean : (username || "Steve");
 }
 
-export function skinUrls(skinInput, textureUrl = null) {
-  const skinKey = typeof skinInput === "object" && skinInput !== null ? skinInput.key : skinInput;
-  const resolvedTexture = typeof skinInput === "object" && skinInput !== null ? skinInput.textureUrl : textureUrl;
+export function skinUrls(skinKey) {
   const safeKey = encodeURIComponent(String(skinKey || "Steve"));
   return {
     avatar: `https://mc-heads.net/avatar/${safeKey}/128`,
-    body: `https://mc-heads.net/body/${safeKey}/right`,
-    texture: resolvedTexture || null
+    body: `https://mc-heads.net/body/${safeKey}/right`
   };
 }
 
+function stripMiniMessageTags(str) {
+  return String(str || "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/[&§][0-9a-fk-orx]/gi, "")
+    .trim();
+}
+
 async function getRank(uuid, username) {
+  const [a, b] = uuidPair(uuid);
+  const [, clean] = [a, b];
+  const nameLower = String(username || "").toLowerCase();
+  let group = "default";
+  let prefix = "";
+
   try {
-    const [a, b] = uuidPair(uuid);
     const [rows] = await worldDb.query(
       `SELECT primary_group FROM luckperms_players
-       WHERE uuid IN (?, ?) OR username = ? LIMIT 1`,
-      [a, b, username.toLowerCase()]
+       WHERE REPLACE(LOWER(uuid), '-', '') = ? OR LOWER(username) = ? LIMIT 1`,
+      [clean, nameLower]
     );
-    if (rows[0]?.primary_group) return String(rows[0].primary_group);
-  } catch (error) { warn("luckperms", error); }
-  return "default";
+    if (rows[0]?.primary_group) {
+      group = String(rows[0].primary_group);
+    }
+  } catch (error) {
+    warn("luckperms-players", error);
+  }
+
+  try {
+    const [permRows] = await worldDb.query(
+      `SELECT permission, expiry
+       FROM luckperms_user_permissions
+       WHERE REPLACE(LOWER(uuid), '-', '') = ?`,
+      [clean]
+    );
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const activePerms = (permRows || []).filter(r => {
+      const exp = Number(r.expiry || 0);
+      return exp === 0 || exp > nowSec;
+    });
+
+    if (group === "default") {
+      const grpPerm = activePerms.find(r => /^group\./i.test(String(r.permission || "")));
+      if (grpPerm) {
+        group = String(grpPerm.permission).replace(/^group\./i, "").trim() || group;
+      }
+    }
+
+    const prefixPerms = activePerms
+      .map(r => String(r.permission || ""))
+      .filter(p => /^prefix\./i.test(p))
+      .map(p => {
+        const m = p.match(/^prefix\.(-?\d+)\.(.+)$/i);
+        return {
+          weight: m ? Number(m[1]) : 0,
+          value: m ? m[2] : p.replace(/^prefix\./i, "")
+        };
+      })
+      .sort((x, y) => y.weight - x.weight);
+
+    if (prefixPerms[0]?.value) {
+      prefix = String(prefixPerms[0].value).trim();
+    }
+  } catch (error) {
+    warn("luckperms-user-perms", error);
+  }
+
+  if (!prefix && group) {
+    try {
+      const [grpPermRows] = await worldDb.query(
+        `SELECT permission, expiry
+         FROM luckperms_group_permissions
+         WHERE LOWER(name) = ?`,
+        [group.toLowerCase()]
+      );
+      const nowSec = Math.floor(Date.now() / 1000);
+      const prefixPerms = (grpPermRows || [])
+        .filter(r => {
+          const exp = Number(r.expiry || 0);
+          return exp === 0 || exp > nowSec;
+        })
+        .map(r => String(r.permission || ""))
+        .filter(p => /^prefix\./i.test(p))
+        .map(p => {
+          const m = p.match(/^prefix\.(-?\d+)\.(.+)$/i);
+          return {
+            weight: m ? Number(m[1]) : 0,
+            value: m ? m[2] : p.replace(/^prefix\./i, "")
+          };
+        })
+        .sort((x, y) => y.weight - x.weight);
+
+      if (prefixPerms[0]?.value) {
+        prefix = String(prefixPerms[0].value).trim();
+      }
+    } catch (error) {
+      warn("luckperms-group-perms", error);
+    }
+  }
+
+  const rawDisplay = prefix || group;
+  const plain = stripMiniMessageTags(rawDisplay) || group;
+
+  return {
+    name: plain,
+    group,
+    raw: rawDisplay
+  };
 }
 
 async function getBalance(uuid, name) {
@@ -399,8 +463,8 @@ function kdRatio(kills, deaths) {
 export async function buildProfile(auth) {
   const name = String(auth.NICKNAME || auth.LOWERCASENICKNAME);
   const uuid = String(auth.UUID || auth.PREMIUMUUID || "");
-  const [skinData, rank, balance, aura, playHours, counters, mineBlockPlaced, vanilla, inventory] = await Promise.all([
-    resolveSkinData(uuid, name),
+  const [skinKey, rank, balance, aura, playHours, counters, mineBlockPlaced, vanilla, inventory] = await Promise.all([
+    resolveSkinKey(uuid, name),
     getRank(uuid, name),
     getBalance(uuid, name),
     getAuraSkills(uuid),
@@ -420,8 +484,10 @@ export async function buildProfile(auth) {
   return {
     name,
     uuid,
-    rank,
-    skins: skinUrls(skinData),
+    rank: typeof rank === "object" && rank !== null ? rank.name : String(rank || "default"),
+    rankGroup: typeof rank === "object" && rank !== null ? rank.group : String(rank || "default"),
+    rankRaw: typeof rank === "object" && rank !== null ? rank.raw : String(rank || "default"),
+    skins: skinUrls(skinKey),
     registeredAt: auth.REGDATE || null,
     lastLoginAt: auth.LOGINDATE || null,
     balance,
@@ -437,9 +503,9 @@ export async function buildProfile(auth) {
 }
 
 export function toPublicProfile(profile) {
-  const { name, uuid, rank, skins, registeredAt, hoursPlayed, kills, deaths, kd, xpLevel, blocksPlaced, auraSkills } = profile;
+  const { name, uuid, rank, rankGroup, rankRaw, skins, registeredAt, hoursPlayed, kills, deaths, kd, xpLevel, blocksPlaced, auraSkills } = profile;
   return {
-    name, uuid, rank, skins, registeredAt, hoursPlayed, kills, deaths, kd, xpLevel, blocksPlaced,
+    name, uuid, rank, rankGroup, rankRaw, skins, registeredAt, hoursPlayed, kills, deaths, kd, xpLevel, blocksPlaced,
     auraSkills: auraSkills ? { totalLevel: auraSkills.totalLevel, maxLevel: auraSkills.maxLevel } : null
   };
 }
