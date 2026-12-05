@@ -955,18 +955,33 @@ async function getInventoryDetails(uuids, username) {
   try {
     const candidates = await findAllTablesAcrossDbs("databridge%inv%");
     if (!candidates.length) return null;
-    // Sort so databridge_inventories comes before databridge_gamemode_inventories
+
     const ordered = [...candidates].sort((a, b) => {
-      const aScore = a.table.toLowerCase() === "databridge_inventories" ? 0 : (a.table.toLowerCase().includes("gamemode") ? 2 : 1);
-      const bScore = b.table.toLowerCase() === "databridge_inventories" ? 0 : (b.table.toLowerCase().includes("gamemode") ? 2 : 1);
+      const aScore = a.table.toLowerCase() === "databridge_inventories"
+        ? 0
+        : (a.table.toLowerCase().includes("gamemode") ? 2 : 1);
+      const bScore = b.table.toLowerCase() === "databridge_inventories"
+        ? 0
+        : (b.table.toLowerCase().includes("gamemode") ? 2 : 1);
       return aScore - bScore;
     });
+
+    const pickInvCol = (r) => r.inventory_blob ?? r.inventory ?? r.contents ?? r.items ?? r.data ?? null;
+    const pickArmorCol = (r) => r.armor_blob ?? r.armor ?? r.equipment ?? null;
+    const pickOffhandCol = (r) => r.offhand_blob ?? r.offhand ?? r.extra_slots ?? null;
+
+    const hasNonEmptyBlob = (val) => {
+      if (!val) return false;
+      const str = Buffer.isBuffer(val) ? val.toString("utf8").trim() : String(val).trim();
+      return str.length > 4 && str !== "[]" && str !== "{}" && str.toLowerCase() !== "null";
+    };
 
     for (const { pool: db, table } of ordered) {
       const [cols] = await db.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
       const colNames = cols.map(c => String(c.Field).toLowerCase());
       const whereParts = [];
       const params = [];
+
       if (cleans.length) {
         const ph = cleans.map(() => "?").join(", ");
         for (const uCol of ["uuid", "player_uuid", "id"]) {
@@ -976,74 +991,64 @@ async function getInventoryDetails(uuids, username) {
           }
         }
       }
+
       for (const nameCol of ["username", "player_name", "name", "nickname"]) {
         if (colNames.includes(nameCol) && username) {
           whereParts.push(`LOWER(${escapeId(nameCol)}) = ?`);
           params.push(username.toLowerCase());
         }
       }
+
       if (!whereParts.length) continue;
+
       const [rows] = await db.query(
         `SELECT * FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")} LIMIT 15`,
         params
       );
       if (!rows || !rows.length) continue;
-    const [cols] = await db.query(`SHOW COLUMNS FROM ${escapeId(table)}`);
-    const colNames = cols.map(c => String(c.Field).toLowerCase());
-    const whereParts = [];
-    const params = [];
-    if (cleans.length) {
-      const ph = cleans.map(() => "?").join(", ");
-      for (const uCol of ["uuid", "player_uuid", "id"]) {
-        if (colNames.includes(uCol)) {
-          whereParts.push(`REPLACE(LOWER(${escapeId(uCol)}), '-', '') IN (${ph})`);
-          params.push(...cleans);
-        }
+
+      const bestRow = rows.find(r =>
+        hasNonEmptyBlob(pickInvCol(r)) ||
+        hasNonEmptyBlob(pickArmorCol(r)) ||
+        hasNonEmptyBlob(pickOffhandCol(r)) ||
+        hasNonEmptyBlob(r.enderchest_blob ?? r.enderchest)
+      ) || rows[0];
+
+      const slots = parseDataBridgeBlobArray(pickInvCol(bestRow), 36);
+      const armor = parseDataBridgeBlobArray(pickArmorCol(bestRow), 4);
+      const rawOff = pickOffhandCol(bestRow);
+      const offhand = rawOff ? decodeDataBridgeItemSlot(
+        (() => {
+          try {
+            const txt = Buffer.isBuffer(rawOff) ? rawOff.toString("utf8") : String(rawOff);
+            const p = JSON.parse(txt);
+            return Array.isArray(p) ? p[0] : p;
+          } catch {
+            return null;
+          }
+        })()
+      ) : null;
+
+      const nonEmptyCount = [...slots, ...armor, offhand].filter(Boolean).length;
+
+      if (nonEmptyCount > 0 || table.toLowerCase() === "databridge_inventories") {
+        return {
+          hasInventory: nonEmptyCount > 0,
+          itemCount: nonEmptyCount,
+          slots,
+          armor,
+          offhand,
+          lastUpdated: bestRow.last_updated || null
+        };
       }
     }
-    for (const nameCol of ["username", "player_name", "name", "nickname"]) {
-      if (colNames.includes(nameCol) && username) {
-        whereParts.push(`LOWER(${escapeId(nameCol)}) = ?`);
-        params.push(username.toLowerCase());
-      }
-    }
-    if (!whereParts.length) return null;
-    const [rows] = await db.query(
-      `SELECT * FROM ${escapeId(table)} WHERE ${whereParts.join(" OR ")} LIMIT 15`,
-      params
-    );
-    if (!rows || !rows[0]) return null;
-    const pickInvCol = (r) => r.inventory_blob ?? r.inventory ?? r.contents ?? r.items ?? r.data ?? null;
-    const pickArmorCol = (r) => r.armor_blob ?? r.armor ?? r.equipment ?? null;
-    const pickOffhandCol = (r) => r.offhand_blob ?? r.offhand ?? r.extra_slots ?? null;
 
-    const hasNonEmptyBlob = (val) => {
-      if (!val) return false;
-      const s = Buffer.isBuffer(val) ? val.toString("utf8").trim() : String(val).trim();
-      return s.length > 4 && s !== "[]" && s !== "{}" && s.toLowerCase() !== "null";
-    };
-    const bestRow = rows.find(r =>
-      hasNonEmptyBlob(pickInvCol(r)) ||
-      hasNonEmptyBlob(pickArmorCol(r)) ||
-      hasNonEmptyBlob(pickOffhandCol(r)) ||
-      hasNonEmptyBlob(r.enderchest_blob ?? r.enderchest)
-    ) || rows[0];
-    const row = bestRow;
-
-    const slots = parseDataBridgeBlobArray(pickInvCol(row), 36);
-    const armor = parseDataBridgeBlobArray(pickArmorCol(row), 4);
-    const rawOff = pickOffhandCol(row);
-    const offhand = rawOff ? decodeDataBridgeItemSlot(
-      (() => {
-        try {
-          const txt = Buffer.isBuffer(rawOff) ? rawOff.toString("utf8") : String(rawOff);
-          const p = JSON.parse(txt);
-          return Array.isArray(p) ? p[0] : p;
-        } catch {
-          return null;
-        }
-      })()
-    ) : null;
+    return null;
+  } catch (error) {
+    warn("inventory", error);
+    return null;
+  }
+}
 
       const nonEmptyCount = [...slots, ...armor, offhand].filter(Boolean).length;
 
