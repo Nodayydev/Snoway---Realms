@@ -354,8 +354,8 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 54px;
-  background: linear-gradient(180deg, transparent, rgba(8, 13, 20, 0.92));
+  height: 76px;
+  background: url("/img/ridges.svg") bottom center / 100% 100% no-repeat, linear-gradient(180deg, transparent, rgba(8, 13, 20, 0.94));
   pointer-events: none;
 }
 
@@ -879,4 +879,119 @@ dialog.login::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+/* Discord üzenetek és formázás */
+.dc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dc-msg {
+  background: rgba(10, 18, 30, 0.78);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 18px;
+}
+
+.dc-msg__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.dc-msg__avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--border-strong);
+}
+
+.dc-msg__author {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.dc-msg__time {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.dc-msg__body {
+  color: var(--text);
+  font-size: 0.96rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.dc-msg__body p {
+  margin: 0 0 10px;
+}
+
+.dc-msg__body p:last-child {
+  margin-bottom: 0;
+}
+
+.dc-msg__body h1,
+.dc-msg__body h2,
+.dc-msg__body h3 {
+  margin: 12px 0 6px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.dc-msg__body h1 { font-size: 1.25rem; }
+.dc-msg__body h2 { font-size: 1.12rem; }
+.dc-msg__body h3 { font-size: 1rem; }
+
+.dc-msg__body ul,
+.dc-msg__body ol {
+  margin: 6px 0 10px;
+  padding-left: 22px;
+}
+
+.dc-msg__body blockquote {
+  margin: 8px 0;
+  padding: 4px 12px;
+  border-left: 3px solid var(--ice);
+  color: var(--muted);
+  background: rgba(125, 211, 252, 0.05);
+  border-radius: 0 8px 8px 0;
+}
+
+.dc-msg__body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88em;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.dc-msg__body pre {
+  margin: 8px 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(5, 10, 18, 0.9);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.dc-msg__body pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.dc-msg__body a {
+  color: var(--ice);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dc-empty {
+  margin: 0;
+  color: var(--muted);
 }
