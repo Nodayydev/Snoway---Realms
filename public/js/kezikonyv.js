@@ -1,11 +1,59 @@
-// Kézikönyv: spoiler gombok és hó a fejlécben.
 (() => {
   "use strict";
 
-  document.querySelectorAll(".spoiler").forEach(button => button.addEventListener("click", () => {
-    const shown = button.classList.toggle("is-revealed");
-    button.setAttribute("aria-expanded", String(shown));
-  }));
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  async function loadHandbook() {
+    const feed = document.getElementById("handbookFeed");
+    const channelLink = document.getElementById("handbookChannelLink");
+    if (!feed) return;
+    try {
+      const response = await fetch("/api/content/handbook", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Nem sikerült betölteni a kézikönyvet.");
+
+      if (data.channelUrl && channelLink) {
+        channelLink.href = data.channelUrl;
+        channelLink.hidden = false;
+      }
+
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (!items.length) {
+        feed.replaceChildren(el("p", "", "Még nincsenek bejegyzések a kézikönyv Discord-szobájában."));
+        return;
+      }
+
+      const entries = items.map(item => {
+        const article = el("article", "entry");
+        const head = el("div", "entry__head");
+        head.append(el("h3", "", item.title || "Bejegyzés"));
+        if (item.url) {
+          const link = el("a", "btn btn--discord btn--small", "Megnyitás Discordon");
+          link.href = item.url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          head.append(link);
+        }
+        article.append(head);
+        if (item.body) {
+          item.body.split(/\n{2,}/).forEach(paragraph => {
+            article.append(el("p", "", paragraph));
+          });
+        }
+        return article;
+      });
+      feed.replaceChildren(...entries);
+    } catch (error) {
+      feed.replaceChildren(el("p", "", error.message || "Hiba történt a kézikönyv betöltésekor."));
+    }
+  }
+
+  loadHandbook();
 
   const canvas = document.getElementById("snow");
   if (!canvas || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;

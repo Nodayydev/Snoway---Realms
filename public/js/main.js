@@ -1,5 +1,3 @@
-// Snoway Realms – főoldal. Nincs inline script (CSP: script-src 'self'),
-// és minden szerverről jövő szöveg textContent-tel kerül az oldalra.
 (() => {
   "use strict";
 
@@ -26,7 +24,6 @@
     return node;
   }
 
-  // ---- Nyilvános beállítások (.env-ből) --------------------------------
   async function loadConfig() {
     try {
       const cfg = await getJson("/api/config");
@@ -45,10 +42,9 @@
         });
         $$("[data-contact]").forEach(node => { node.hidden = false; });
       }
-    } catch { /* az alapértelmezett, HTML-ben lévő értékek maradnak */ }
+    } catch { /* alapértelmezett értékek maradnak */ }
   }
 
-  // ---- Mobil menü ------------------------------------------------------
   const drawer = $("#drawer"), scrim = $("#scrim"), menuButton = $("#menuButton");
   function setMenu(open) {
     drawer.hidden = !open;
@@ -73,7 +69,6 @@
     if (event.key === "Escape" && !drawer.hidden) { setMenu(false); menuButton.focus(); }
   });
 
-  // ---- Óra ---------------------------------------------------------------
   const clockFormat = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const dateFormat = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", year: "numeric", month: "long", day: "numeric", weekday: "long" });
   function updateClock() {
@@ -84,7 +79,6 @@
   updateClock();
   setInterval(updateClock, 15_000);
 
-  // ---- Szerverállapot ----------------------------------------------------
   function renderHeads(names, total) {
     const list = $("#onlineHeads");
     const items = names.map(name => {
@@ -139,7 +133,43 @@
   }
   $("#refreshButton").addEventListener("click", refreshServer);
 
-  // ---- Cím másolása ------------------------------------------------------
+  async function loadStoryFeed() {
+    const feed = $("#storyFeed");
+    const channelLink = $("#storyChannelLink");
+    if (!feed) return;
+    try {
+      const data = await getJson("/api/content/story");
+      if (data.channelUrl && channelLink) {
+        channelLink.href = data.channelUrl;
+        channelLink.hidden = false;
+      }
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (!items.length) {
+        feed.replaceChildren(el("p", "", "Jelenleg nincs megjeleníthető Discord-üzenet."));
+        return;
+      }
+      const cards = items.slice(-5).reverse().map(item => {
+        const article = el("article", "entry");
+        const header = el("div", "entry__head");
+        header.append(el("h3", "", item.title || "Bejegyzés"));
+        if (item.url) {
+          const link = el("a", "btn btn--discord btn--small", "Megnyitás Discordon");
+          link.href = item.url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          header.append(link);
+        }
+        const meta = el("p", "story__author", item.author || "Snoway");
+        const body = el("p", "", item.body || "");
+        article.append(header, meta, body);
+        return article;
+      });
+      feed.replaceChildren(...cards);
+    } catch (error) {
+      feed.replaceChildren(el("p", "", error.message || "Nem sikerült betölteni a Discord-üzeneteket."));
+    }
+  }
+
   let copyTimer;
   async function copyAddress() {
     const status = $("[data-copy-status]");
@@ -154,13 +184,6 @@
   }
   $$("[data-copy-ip]").forEach(button => button.addEventListener("click", copyAddress));
 
-  // ---- Spoiler -----------------------------------------------------------
-  $$(".spoiler").forEach(button => button.addEventListener("click", () => {
-    const shown = button.classList.toggle("is-revealed");
-    button.setAttribute("aria-expanded", String(shown));
-  }));
-
-  // ---- Belépés -----------------------------------------------------------
   const dialog = $("#loginDialog"), form = $("#loginForm"), message = $("#loginMessage");
   const loginButton = $("#loginButton");
 
@@ -186,7 +209,7 @@
     let input = value;
     if (typeof value === "number" || /^\d+$/.test(String(value))) {
       const n = Number(value);
-      input = n < 1e11 ? n * 1000 : n; // másodperc vagy ezredmásodperc
+      input = n < 1e11 ? n * 1000 : n;
     }
     const date = new Date(input);
     return Number.isNaN(date.getTime()) ? null : date;
@@ -295,7 +318,6 @@
     loginButton.focus();
   });
 
-  // ---- Pixelhó a hero-ban -----------------------------------------------
   function startSnow() {
     const canvas = $("#snow");
     if (!canvas) return;
@@ -350,38 +372,10 @@
     kick();
   }
 
-  // ---- Görgetésre kivilágosodó kijelentés --------------------------------
-  function startStatement() {
-    const text = $("#statement");
-    if (!text) return;
-    const words = text.textContent.trim().split(/\s+/);
-    const iceFrom = words.findIndex(word => word === "Amit");
-    const spans = words.map((word, index) => {
-      const span = el("span", index >= iceFrom && iceFrom >= 0 ? "word word--ice" : "word", word);
-      return span;
-    });
-    text.replaceChildren(...spans.flatMap((span, i) => (i ? [document.createTextNode(" "), span] : [span])));
-    if (reduceMotion) { spans.forEach(span => span.classList.add("is-lit")); return; }
-
-    let ticking = false;
-    function update() {
-      ticking = false;
-      const rect = text.getBoundingClientRect();
-      const viewport = window.innerHeight;
-      // 0, amikor a szöveg alja belép, 1, amikor a teteje a képernyő felső harmadához ér.
-      const progress = Math.min(1, Math.max(0, (viewport - rect.top) / (viewport * 0.62 + rect.height * 0.5)));
-      const lit = Math.round(progress * spans.length);
-      spans.forEach((span, index) => span.classList.toggle("is-lit", index < lit));
-    }
-    const request = () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } };
-    window.addEventListener("scroll", request, { passive: true });
-    window.addEventListener("resize", request);
-    update();
-  }
-
   loadConfig();
   refreshServer();
+  loadStoryFeed();
   setInterval(refreshServer, 60_000);
+  setInterval(loadStoryFeed, 120_000);
   startSnow();
-  startStatement();
 })();
