@@ -11,6 +11,21 @@
   let bluemapOpened = false;
   let currentPlayer = null;
 
+  const FALLBACK_IMAGES = ["/img/snoway-logo.png", "/img/logo.svg", "/img/server-icon.png", "/img/favicon.svg"];
+  function attachImageFallback(img, candidates = FALLBACK_IMAGES) {
+    if (!img) return;
+    let idx = 0;
+    img.addEventListener("error", () => {
+      while (idx < candidates.length) {
+        const next = candidates[idx++];
+        if (next && img.getAttribute("src") !== next) {
+          img.setAttribute("src", next);
+          return;
+        }
+      }
+    });
+  }
+
   async function getJson(url, options) {
     const response = await fetch(url, { cache: "no-store", ...options });
     let data = {};
@@ -24,86 +39,6 @@
     if (className) node.className = className;
     if (text !== undefined) node.textContent = text;
     return node;
-  }
-
-  function appendInlineMarkdown(parent, text) {
-    const raw = String(text || "");
-    const tokenPattern = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
-    let lastIndex = 0;
-    let match;
-
-    while ((match = tokenPattern.exec(raw)) !== null) {
-      if (match.index > lastIndex) {
-        parent.append(raw.slice(lastIndex, match.index));
-      }
-      const token = match[0];
-      if (token.startsWith("**") && token.endsWith("**")) {
-        parent.append(el("strong", "", token.slice(2, -2)));
-      } else if (token.startsWith("*") && token.endsWith("*")) {
-        parent.append(el("em", "", token.slice(1, -1)));
-      } else if (token.startsWith("`") && token.endsWith("`")) {
-        parent.append(el("code", "", token.slice(1, -1)));
-      } else {
-        parent.append(token);
-      }
-      lastIndex = match.index + token.length;
-    }
-
-    if (lastIndex < raw.length) {
-      parent.append(raw.slice(lastIndex));
-    }
-  }
-
-  function appendDiscordMarkdown(container, markdown) {
-    const lines = String(markdown || "").split(/\r?\n/);
-    let quoteNode = null;
-
-    const flushQuote = () => {
-      quoteNode = null;
-    };
-
-    for (const rawLine of lines) {
-      const line = rawLine.trimEnd();
-
-      if (line.trim() === ">") {
-        if (!quoteNode) {
-          quoteNode = el("blockquote", "dc-msg__quote");
-          container.append(quoteNode);
-        } else {
-          quoteNode.append(el("br"));
-        }
-        continue;
-      }
-
-      const quoteMatch = line.match(/^>\s?(.*)$/);
-      if (quoteMatch) {
-        if (!quoteNode) {
-          quoteNode = el("blockquote", "dc-msg__quote");
-          container.append(quoteNode);
-        } else {
-          quoteNode.append(el("br"));
-        }
-        appendInlineMarkdown(quoteNode, quoteMatch[1]);
-        continue;
-      }
-
-      flushQuote();
-
-      if (!line.trim()) continue;
-
-      const headingMatch = line.match(/^(#{1,4})\s+(.*)$/);
-      if (headingMatch) {
-        const level = Math.min(4, headingMatch[1].length + 2);
-        const heading = el(`h${level}`, "dc-msg__heading");
-        appendInlineMarkdown(heading, headingMatch[2]);
-        container.append(heading);
-        continue;
-      }
-
-      const p = el("p");
-      appendInlineMarkdown(p, line);
-      container.append(p);
-    }
   }
 
   function syncBluemapUi() {
@@ -212,6 +147,7 @@
       img.width = 36;
       img.height = 36;
       img.loading = "lazy";
+      attachImageFallback(img, ["/img/snoway-logo.png", "/img/favicon.svg"]);
       li.append(img);
       return li;
     });
@@ -243,7 +179,6 @@
       }
       $("#version").textContent = data.version || "—";
       $("#software").textContent = data.software || "—";
-      if (data.version) $("#joinVersion").textContent = `Java kiadás, ${data.version} verzió.`;
       const lines = (data.motd?.clean || []).filter(Boolean);
       $("#motd").replaceChildren(...(lines.length ? lines : [online ? "A havas birodalom" : "A szerver most nem érhető el."]).map(line => el("p", "", line)));
       renderHeads(Array.isArray(players.sample) ? players.sample : [], current);
@@ -266,9 +201,7 @@
     return Number.isNaN(date.getTime()) ? null : date;
   }
   const longDate = new Intl.DateTimeFormat("hu-HU", { year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  const shortDiscordTime = new Intl.DateTimeFormat("hu-HU", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   const formatDate = value => { const d = parseDate(value); return d ? longDate.format(d) : "Nincs adat"; };
-  const formatDiscordTime = value => { const d = parseDate(value); return d ? shortDiscordTime.format(d) : ""; };
 
   async function loadStoryFeed() {
     const feed = $("#storyFeed");
@@ -378,9 +311,9 @@
     $("#profileLastLogin").textContent = formatDate(player.lastLoginAt);
 
     const avatar = $("#profileAvatar"), body = $("#profileBody");
-    avatar.src = player.skins?.avatar || "";
+    avatar.src = player.skins?.avatar || "/img/snoway-logo.png";
     avatar.alt = "";
-    body.src = player.skins?.body || "";
+    body.src = player.skins?.body || "/img/snoway-logo.png";
     body.alt = `${player.name} skinje`;
 
     renderStatsGrid($("#stats"), buildPlayerEntries(player));
@@ -400,9 +333,9 @@
     $("#lookupLastLogin").textContent = formatDate(player.lastLoginAt);
 
     const avatar = $("#lookupAvatar"), body = $("#lookupBody");
-    avatar.src = player.skins?.avatar || "";
+    avatar.src = player.skins?.avatar || "/img/snoway-logo.png";
     avatar.alt = "";
-    body.src = player.skins?.body || "";
+    body.src = player.skins?.body || "/img/snoway-logo.png";
     body.alt = `${player.name} skinje`;
 
     renderStatsGrid($("#lookupStats"), buildPlayerEntries(player));
@@ -534,7 +467,7 @@
       draw();
       frame = requestAnimationFrame(tick);
     }
-    const kick = () => { if (!frame && running) frame = requestAnimationFrame(tick); };
+    const kick = () => { if (!frame && !running) frame = requestAnimationFrame(tick); };
 
     new IntersectionObserver(entries => { visible = entries[0].isIntersecting; kick(); }).observe(canvas);
     document.addEventListener("visibilitychange", kick);
@@ -544,6 +477,13 @@
     kick();
   }
 
+  attachImageFallback($("#heroLogo"), ["/img/logo.svg", "/img/server-icon.png", "/img/favicon.svg"]);
+  attachImageFallback($("#serverIcon"), ["/img/logo.svg", "/img/server-icon.png", "/img/favicon.svg"]);
+  attachImageFallback($("#glowAvatar"), ["/img/logo.svg", "/img/server-icon.png", "/img/favicon.svg"]);
+  attachImageFallback($("#profileAvatar"), ["/img/snoway-logo.png", "/img/favicon.svg"]);
+  attachImageFallback($("#profileBody"), ["/img/snoway-logo.png", "/img/favicon.svg"]);
+  attachImageFallback($("#lookupAvatar"), ["/img/snoway-logo.png", "/img/favicon.svg"]);
+  attachImageFallback($("#lookupBody"), ["/img/snoway-logo.png", "/img/favicon.svg"]);
   loadConfig();
   refreshServer();
   loadStoryFeed();
