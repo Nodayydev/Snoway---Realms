@@ -33,7 +33,7 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background: radial-gradient(circle at 50% 0%, #12233b 0%, var(--bg) 62%);
+  background: linear-gradient(180deg, #07111d 0%, #11233c 48%, #152b49 62%, #102038 78%, #0a1424 100%);
   color: var(--text);
   font-family: var(--font-sans);
   line-height: 1.55;
@@ -339,32 +339,32 @@ button.navpill__brand,
 .hero {
   position: relative;
   margin-top: -78px;
-  min-height: 680px;
+  min-height: 740px;
   transform: translateZ(0);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 124px 20px 110px;
+  padding: 148px 20px 150px;
   overflow: hidden;
-  background-color: #080d14;
+  background-color: #07111d;
   background-image:
-    linear-gradient(180deg, rgba(7, 17, 29, 0.12) 0%, rgba(7, 17, 29, 0.16) 86%, var(--bg) 100%),
+    linear-gradient(180deg, rgba(7, 17, 29, 0.06) 0%, rgba(17, 35, 60, 0.0) 76%, rgba(21, 43, 73, 0.85) 94%, #152b49 100%),
     url("/img/ridges.svg");
-  background-position: center bottom, center bottom;
+  background-position: center bottom, center calc(100% + 28px);
   background-size: 100% 100%, cover;
   background-repeat: no-repeat;
 }
 
 @media (min-width: 900px) {
   .hero {
-    min-height: 92vh;
-    padding-top: 136px;
-    padding-bottom: 120px;
+    min-height: 96vh;
+    padding-top: 156px;
+    padding-bottom: 165px;
     background-image:
-      linear-gradient(180deg, rgba(7, 17, 29, 0.08) 0%, rgba(7, 17, 29, 0.12) 88%, var(--bg) 100%),
+      linear-gradient(180deg, rgba(7, 17, 29, 0.04) 0%, rgba(17, 35, 60, 0.0) 78%, rgba(21, 43, 73, 0.88) 95%, #152b49 100%),
       url("/img/ridges.svg");
-    background-position: center bottom, center bottom;
+    background-position: center bottom, center calc(100% + 36px);
     background-size: 100% 100%, 100% auto;
   }
 }
@@ -460,8 +460,8 @@ button.navpill__brand,
   left: 0;
   right: 0;
   bottom: 0;
-  height: 64px;
-  background: linear-gradient(180deg, transparent, rgba(8, 13, 20, 0.92));
+  height: 90px;
+  background: linear-gradient(180deg, rgba(21, 43, 73, 0) 0%, rgba(21, 43, 73, 0.72) 55%, #152b49 100%);
   pointer-events: none;
 }
 
