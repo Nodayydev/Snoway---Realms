@@ -26,8 +26,8 @@ function securityHeaders(https) {
       directives: {
         "default-src": ["'self'"],
         "script-src": ["'self'"],
-        "style-src": ["'self'"],
-        "font-src": ["'self'"],
+        "style-src": ["'self'", "https://fonts.googleapis.com"],
+        "font-src": ["'self'", "https://fonts.gstatic.com"],
         "img-src": ["'self'", "data:", "https://mc-heads.net", "https://cdn.discordapp.com"],
         "connect-src": ["'self'"],
         "frame-ancestors": ["'none'"],
