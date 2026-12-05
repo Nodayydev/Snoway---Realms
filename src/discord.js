@@ -64,56 +64,79 @@ function parseEntry(msg) {
   };
 }
 
-async function fetchChannelMessages(botToken, channelId, limit = 25) {
-  if (!botToken || !channelId) return null;
-  const key = `${channelId}:${limit}`;
+async function fetchSingleChannel(botToken, channelId, limit = 25, fallbackName = "csatorna") {
+  const targetId = String(channelId || "").trim();
+  if (!botToken || !targetId) {
+    return { configured: Boolean(botToken), channelName: fallbackName, items: [] };
+  }
+
+  const key = `${targetId}:${limit}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL) return hit.data;
 
   const headers = { Authorization: `Bot ${botToken}` };
   const [msgRes, chRes] = await Promise.all([
-    fetch(`${API}/channels/${encodeURIComponent(channelId)}/messages?limit=${limit}`, { headers }),
-    fetch(`${API}/channels/${encodeURIComponent(channelId)}`, { headers }).catch(() => null)
+    fetch(`${API}/channels/${encodeURIComponent(targetId)}/messages?limit=${limit}`, { headers }),
+    fetch(`${API}/channels/${encodeURIComponent(targetId)}`, { headers }).catch(() => null)
   ]);
   if (!msgRes.ok) throw new Error(`Discord API hiba (${msgRes.status})`);
+
   const raw = await msgRes.json();
-  let channelName = "";
+  let channelName = fallbackName;
   if (chRes && chRes.ok) {
     const ch = await chRes.json().catch(() => null);
     if (ch?.name) channelName = String(ch.name);
   }
+
   const items = (Array.isArray(raw) ? raw : [])
     .filter(m => m && (m.content || (m.embeds && m.embeds.length)))
     .reverse()
     .map(parseEntry)
     .filter(Boolean);
 
-  const result = { channelName, items };
+  const result = { configured: true, channelName, items };
   cache.set(key, { at: Date.now(), data: result });
   return result;
 }
 
-export async function getHandbookContent() {
+export async function getDiscordChannelFeed(feedOrChannelId, limit = 25) {
   const env = getDiscordEnv();
-  const [rules, info] = await Promise.all([
-    fetchChannelMessages(env.botToken, env.rulesChannelId, 30).catch(() => null),
-    fetchChannelMessages(env.infoChannelId, 30).catch(() => null)
-  ]);
-  return {
-    configured: Boolean(env.botToken && (env.rulesChannelId || env.infoChannelId)),
-    rules: rules?.items ?? [],
-    rulesChannelName: rules?.channelName || "szabályzat",
-    info: info?.items ?? [],
-    infoChannelName: info?.channelName || "információk"
-  };
+  const key = String(feedOrChannelId || "").trim();
+
+  if (key === "story") {
+    const story = await fetchSingleChannel(env.botToken, env.storyChannelId, limit, "történet").catch(() => null);
+    return {
+      configured: Boolean(env.botToken && env.storyChannelId),
+      channelName: story?.channelName || "történet",
+      items: story?.items ?? []
+    };
+  }
+
+  if (key === "handbook") {
+    const [rules, info] = await Promise.all([
+      fetchSingleChannel(env.botToken, env.rulesChannelId, limit, "szabályzat").catch(() => null),
+      fetchSingleChannel(env.infoChannelId, limit, "információk").catch(() => null)
+    ]);
+    const rulesItems = rules?.items ?? [];
+    const infoItems = info?.items ?? [];
+    return {
+      configured: Boolean(env.botToken && (env.rulesChannelId || env.infoChannelId)),
+      channelName: rules?.channelName || info?.channelName || "kézikönyv",
+      rules: rulesItems,
+      rulesChannelName: rules?.channelName || "szabályzat",
+      info: infoItems,
+      infoChannelName: info?.channelName || "információk",
+      items: [...rulesItems, ...infoItems]
+    };
+  }
+
+  return fetchSingleChannel(env.botToken, key, limit, "csatorna");
+}
+
+export async function getHandbookContent() {
+  return getDiscordChannelFeed("handbook", 30);
 }
 
 export async function getStoryContent() {
-  const env = getDiscordEnv();
-  const story = await fetchChannelMessages(env.storyChannelId, 20).catch(() => null);
-  return {
-    configured: Boolean(env.botToken && env.storyChannelId),
-    channelName: story?.channelName || "történet",
-    items: story?.items ?? []
-  };
+  return getDiscordChannelFeed("story", 20);
 }
