@@ -18,12 +18,14 @@
   <header class="topbar">
     <nav class="navpill" aria-label="Főmenü">
       <a class="navpill__brand" href="/" aria-label="Snoway Realms főoldal">
-        <img src="/favicon.svg" alt="" width="28" height="28">
+        <svg class="navpill__user-icon" viewBox="0 0 16 16" width="22" height="22" aria-hidden="true">
+          <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 1.5c-2.67 0-8 1.34-8 4V15h16v-1.5c0-2.66-5.33-4-8-4z"/>
+        </svg>
         <span>Snoway</span>
       </a>
       <ul class="navpill__links">
         <li><a href="#szerver">Szerver</a></li>
-        <li><a href="#tortenet">Történet</a></li>
+        <li><a href="#tortenet">Üzenetek</a></li>
         <li><a href="/kezikonyv.html">Kézikönyv</a></li>
         <li><a href="#alapito">Alapító</a></li>
       </ul>
@@ -43,7 +45,7 @@
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h2v2h2v2h4V4h2V2h2v2h-2v2h-2v4h2v2h2v2h-2v-2h-2v-2H6v2H4v2H2v-2h2v-2h2V6H4V4H2z"/></svg>
     </button>
     <a href="#szerver">Szerver állapota</a>
-    <a href="#tortenet">A történet</a>
+    <a href="#tortenet">Discord üzenetek</a>
     <a href="/kezikonyv.html">Játékos kézikönyv</a>
     <a href="#profil" data-needs-login>Játékos profil</a>
     <a href="#alapito">Alapító</a>
@@ -115,17 +117,12 @@
       </section>
 
       <section class="block story" id="tortenet" aria-labelledby="storyTitle">
-        <div class="story__message">
-          <img class="story__avatar" src="https://mc-heads.net/avatar/Nodayy/64" alt="" width="48" height="48" loading="lazy">
-          <div>
-            <p class="story__author">Nodayy <span>a Snoway Realms története</span></p>
-            <h2 class="story__title" id="storyTitle">Újrakezdés!</h2>
-            <blockquote class="quote"><p><em>Régi projektem végre a megvalósulás határán van.</em></p></blockquote>
-            <p>Szeretném bemutatni nektek a <strong>Snoway – Realms</strong> Minecraft-szerverét!</p>
-            <p>2022 óta dolgozom ezen a projekten, hogy végre megvalósíthassam.</p>
-            <p>Szeretnéd megtudni, mi is ez a szerver?</p>
-            <p><button class="spoiler" type="button" aria-expanded="false">Hamarosan többet is megtudhatsz róla!</button></p>
-          </div>
+        <div class="section-head">
+          <h2 id="storyTitle">Discord üzenetek</h2>
+          <a class="btn btn--discord btn--small" id="storyChannelLink" href="#" target="_blank" rel="noopener noreferrer" hidden>Megnyitás Discordon</a>
+        </div>
+        <div id="storyFeed">
+          <p>A Discord-csatorna üzeneteinek betöltése…</p>
         </div>
       </section>
 
